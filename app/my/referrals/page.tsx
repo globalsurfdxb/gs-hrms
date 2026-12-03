@@ -13,11 +13,17 @@ import { LinkBox } from '@/components/hiring/ShareJob';
 import { careersPath } from '@/components/hiring/Careers';
 import { appsForCandidate, jobById, useHiring } from '@/lib/hiringStore';
 import { useEffect, useState } from 'react';
+import { API_ENABLED } from '@/lib/api';
+import { ServerMyReferrals } from '@/components/hiring/ServerMyReferrals';
 
 /** Where a referral stands, in plain words; the details of the candidate stay with the hiring team. */
 const statusOf = (a: { stage: string; exit?: string }) => (a.exit === 'Rejected' ? 'Not selected' : a.exit ? 'Closed' : a.stage === 'Hired' ? 'Hired' : a.stage === 'Offer' ? 'Offer stage' : a.stage === 'Applied' ? 'Received' : 'In process');
 
 export default function MyReferralsPage() {
+  return API_ENABLED ? <ServerMyReferrals /> : <LocalMyReferrals />;
+}
+
+function LocalMyReferrals() {
   const s = useHiring();
   const me = useCurrentEmployee();
   const [origin, setOrigin] = useState('');
