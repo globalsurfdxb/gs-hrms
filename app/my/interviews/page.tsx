@@ -10,9 +10,15 @@ import { InterviewBadge, TZ_LABEL, empName, fmtDate } from '@/components/hiring/
 import { hiringLevel } from '@/lib/hiringAccess';
 import { appById, canViewCandidate, candById, jobById, useHiring } from '@/lib/hiringStore';
 import { todayISO } from '@/lib/dates';
+import { API_ENABLED } from '@/lib/api';
+import { ServerMyInterviews } from '@/components/hiring/ServerMyInterviews';
 
 /** Interviews the signed-in person is on the panel for, whatever their role. */
 export default function MyInterviewsPage() {
+  return API_ENABLED ? <ServerMyInterviews /> : <LocalMyInterviews />;
+}
+
+function LocalMyInterviews() {
   const s = useHiring();
   const me = useCurrentEmployee();
   const { role } = useApp();
