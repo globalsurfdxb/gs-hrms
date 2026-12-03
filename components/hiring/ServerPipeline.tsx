@@ -12,12 +12,14 @@ import { daysBetween, todayISO } from '@/lib/dates';
 import { EXITS, Exit, SOURCES, STAGES, Stage } from '@/lib/hiringTypes';
 import type { ServerJobDetail as JobData } from '@/lib/jobsApi';
 import { EXIT_CODE, EXIT_OF, ROUND_OF, SOURCE_OF, STAGE_CODE, STAGE_OF, ServerApplication, ServerApplicationDetail, candidatesApi, pipelineApi } from '@/lib/candidatesApi';
+import { ServerInterviewDrawer, canScheduleFor } from '@/components/hiring/ServerInterviewForm';
 
 /* One job's pipeline from the backend (local development): the board and the list, as in Pipeline.tsx. Every
    application on the job is loaded once (the server allows 200 a page; a job has far fewer), so the stage strip,
    filters, sort and paging work on that list here. Moves, close-outs and reopening go to the server one candidate at a
-   time; its answer replaces the row. Who may move comes from each row's `viewer.canEdit`. Scheduling interviews, offers,
-   pre-offer documents and stage emails are connected in later steps, so their buttons are not shown here. */
+   time; its answer replaces the row. Who may move comes from each row's `viewer.canEdit`. "Interview" on a card
+   schedules one (Interviews → Add) and reloads that row, whose stage may move forward. Offers, pre-offer documents
+   and stage emails are connected in later steps, so their buttons are not shown here. */
 
 type Target = Stage | Exit;
 const isExitTarget = (t: Target): t is Exit => (EXITS as readonly string[]).includes(t);
@@ -76,6 +78,7 @@ export function ServerPipeline({
   const canEdit = can(perms, 'hiring:recruiting:candidates', 'edit');
   // Without Interviews → View the server leaves out the next interview, so its filter and column would mislead.
   const seesInterviews = can(perms, 'hiring:recruiting:interviews');
+  const canSchedule = can(perms, 'hiring:recruiting:interviews', 'add');
   const [view, setView] = useState<'board' | 'list'>(() => (apps.length > 30 ? 'list' : 'board'));
   const [f, setF] = useState<Filters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
@@ -89,6 +92,7 @@ export function ServerPipeline({
   const [rejecting, setRejecting] = useState<string[] | null>(null);
   const [tagText, setTagText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [interviewFor, setInterviewFor] = useState<ServerApplication | null>(null);
 
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => {
     setF((p) => ({ ...p, [k]: v }));
@@ -333,7 +337,16 @@ export function ServerPipeline({
           </div>
         )}
         {a.nextInterview && <div className="hm-card-note">{nextStep(a)}</div>}
-        {a.viewer.canEdit && <div className="hm-card-act">{moveMenu(a)}</div>}
+        {(a.viewer.canEdit || (canSchedule && canScheduleFor(a))) && (
+          <div className="hm-card-act">
+            {a.viewer.canEdit && moveMenu(a)}
+            {canSchedule && canScheduleFor(a) && (
+              <button type="button" className="hm-mini" onClick={() => setInterviewFor(a)} disabled={closed || busy}>
+                Interview
+              </button>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -720,6 +733,24 @@ export function ServerPipeline({
       </div>
 
       <RejectDialog open={!!rejecting} count={rejecting?.length ?? 1} onCancel={() => setRejecting(null)} onConfirm={confirmReject} />
+      <ServerInterviewDrawer
+        open={!!interviewFor}
+        target={
+          interviewFor
+            ? { applicationId: interviewFor.id, candidateName: interviewFor.candidate.name, jobId: job.id, jobTitle: job.title, stage: interviewFor.stage, locationId: job.location.id }
+            : undefined
+        }
+        onClose={() => setInterviewFor(null)}
+        onDone={(i) => {
+          setInterviewFor(null);
+          notify(`${ROUND_OF[i.round]} scheduled for ${fmtDate(i.date)} at ${i.time}.`);
+          // The stage may have moved forward, and the card shows the next interview.
+          pipelineApi
+            .get(i.application.id)
+            .then((d) => onApps((rows) => rows.map((r) => (r.id === d.id ? d : r))))
+            .catch(() => undefined);
+        }}
+      />
     </div>
   );
 }

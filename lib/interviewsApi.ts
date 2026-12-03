@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import type { InterviewMode } from '@/lib/hiringTypes';
+import type { InterviewMode, InterviewStatus } from '@/lib/hiringTypes';
 import type { ServerExit, ServerRound, ServerStage } from '@/lib/candidatesApi';
 import type { PersonRef, Ref } from '@/lib/requisitionsApi';
 
@@ -9,8 +9,11 @@ import type { PersonRef, Ref } from '@/lib/requisitionsApi';
 
 export type ServerMode = 'IN_PERSON' | 'TEAMS' | 'PHONE';
 export type ServerInterviewStatus = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
+/** upcoming = scheduled and not yet over (soonest first); past = the rest (latest first). */
+export type InterviewWhen = 'upcoming' | 'past' | 'all';
 
 export const MODE_OF: Record<ServerMode, InterviewMode> = { IN_PERSON: 'In-person', TEAMS: 'Teams', PHONE: 'Phone' };
+export const STATUS_OF: Record<ServerInterviewStatus, InterviewStatus> = { SCHEDULED: 'Scheduled', COMPLETED: 'Completed', CANCELLED: 'Cancelled' };
 
 export interface ServerInterview {
   id: string;
@@ -44,9 +47,46 @@ export interface ServerInterview {
   viewer: { canEdit: boolean };
 }
 
+/** The counts on the Interviews page. Today and this week follow the location's own calendar. */
+export interface InterviewSummary {
+  /** Scheduled, not yet over, starting today. */
+  today: number;
+  /** The same, today and the next six days. */
+  thisWeek: number;
+  /** Scheduled and not yet over. */
+  upcoming: number;
+  completed: number;
+}
+
+export interface ScheduleInterviewBody {
+  /** An application still in the pipeline. A screening call, technical or HR round moves it forward to that stage. */
+  applicationId: string;
+  round: ServerRound;
+  /** YYYY-MM-DD, local at the job's location; not in the past. */
+  date: string;
+  /** HH:mm (24-hour), local at the job's location. */
+  time: string;
+  /** 30, 45, 60, 90 or 120. */
+  durationMin: number;
+  mode: ServerMode;
+  /** 1–10 active employees. */
+  panelIds: string[];
+  /** https only. */
+  link?: string;
+  notes?: string;
+}
+
+/** A new time and, optionally, the other details. The round stays; an empty link removes it. */
+export type RescheduleInterviewBody = Pick<ScheduleInterviewBody, 'date' | 'time'> & Partial<Pick<ScheduleInterviewBody, 'durationMin' | 'mode' | 'panelIds' | 'link'>>;
+
 const PAGE = 100; // the server's maximum
 
 export const interviewsApi = {
+  /** One page, scoped to the caller (BR-HIR-022). */
+  list: (query: { when: InterviewWhen; locationId?: string; jobId?: string; page: number; pageSize: number }) =>
+    api<{ items: ServerInterview[]; total: number }>('GET', '/hiring/interviews', undefined, query),
+  /** The Interviews page counts for a location, over the same interviews as the list. */
+  summary: (locationId: string) => api<InterviewSummary>('GET', '/hiring/interviews/summary', undefined, { locationId }),
   /** Every interview of one application, whatever its status (candidate profile). */
   async forApplication(applicationId: string): Promise<ServerInterview[]> {
     const items: ServerInterview[] = [];
@@ -56,4 +96,12 @@ export const interviewsApi = {
       if (items.length >= r.total || !r.items.length) return items;
     }
   },
+  /** Panelists already booked at an overlapping time: a warning, names only (Interviews → Add). */
+  clashes: async (q: { applicationId: string; date: string; time: string; durationMin: number; panelIds: string[]; excludeId?: string }) =>
+    (await api<{ clashes: PersonRef[] }>('GET', '/hiring/interviews/clashes', undefined, { ...q, panelIds: q.panelIds.join(',') })).clashes,
+  schedule: (body: ScheduleInterviewBody) => api<ServerInterview>('POST', '/hiring/interviews', body),
+  /** Only a scheduled interview of a candidate still in the pipeline. Counts the move. */
+  reschedule: (id: string, body: RescheduleInterviewBody) => api<ServerInterview>('PUT', `/hiring/interviews/${id}`, body),
+  complete: (id: string) => api<ServerInterview>('POST', `/hiring/interviews/${id}/complete`),
+  cancel: (id: string) => api<ServerInterview>('POST', `/hiring/interviews/${id}/cancel`),
 };
