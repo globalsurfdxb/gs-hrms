@@ -12,6 +12,7 @@ import { usePermissions } from '@/lib/auth';
 import { EXITS, Exit, STAGES, Stage } from '@/lib/hiringTypes';
 import { type ServerJob, jobsApi } from '@/lib/jobsApi';
 import { MODE_OF, type ServerInterview, interviewsApi } from '@/lib/interviewsApi';
+import { ServerInterviewDrawer, canScheduleFor } from '@/components/hiring/ServerInterviewForm';
 import {
   EXIT_CODE,
   EXIT_OF,
@@ -33,8 +34,9 @@ import {
    GET /hiring/candidates/:id: without full hiring access only candidates on your own jobs, with only those
    applications (BR-HIR-022); anyone else is "not found". Salary shows only when the server sends it
    (viewer.canSeeSalary). Tags, notes and moves need Candidates → Edit (viewer.canEdit); "Apply to another job" needs
-   Candidates → Add. Scheduled interviews come from /hiring/interviews (Interviews → View). Emails, pre-offer
-   documents, offers and the employee link stay hidden until those parts are connected. */
+   Candidates → Add. Scheduled interviews come from /hiring/interviews (Interviews → View); "Schedule interview" needs
+   Interviews → Add. Emails, pre-offer documents, offers and the employee link stay hidden until those parts are
+   connected. */
 
 type CandidateApp = ServerCandidateDetail['applications'][number];
 type Target = Stage | Exit | '__reopen';
@@ -65,6 +67,7 @@ export function ServerCandidateProfile({ id }: { id: string }) {
   const seesCandidates = can(perms, 'hiring:recruiting:candidates');
   const seesInterviews = can(perms, 'hiring:recruiting:interviews');
   const seesJobs = can(perms, 'hiring:recruiting:jobs');
+  const canSchedule = can(perms, 'hiring:recruiting:interviews', 'add');
   const [c, setC] = useState<ServerCandidateDetail | null>(null);
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -73,6 +76,7 @@ export function ServerCandidateProfile({ id }: { id: string }) {
   const [openJobs, setOpenJobs] = useState<ServerJob[]>([]);
   const [msg, setMsg] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
+  const [scheduleFor, setScheduleFor] = useState<CandidateApp | null>(null);
   const [note, setNote] = useState('');
   const [tag, setTag] = useState('');
   const [applyJob, setApplyJob] = useState('');
@@ -422,22 +426,29 @@ export function ServerCandidateProfile({ id }: { id: string }) {
                           {ROUND_OF[i.round]}: {fmtDate(i.date)} {i.time} · {MODE_OF[i.mode]}
                         </div>
                       ))}
-                    {canEdit && a.stage !== 'HIRED' && (
+                    {(canEdit || canSchedule) && a.stage !== 'HIRED' && (
                       <div className="hm-card-act" style={{ marginTop: 10 }}>
-                        <select className="hm-move" aria-label={`Move ${a.job.title} application`} value="" disabled={busy} onChange={(e) => e.target.value && move(a, e.target.value as Target)}>
-                          <option value="">Move to…</option>
-                          <optgroup label="Stage">
-                            {STAGES.filter((st) => st !== 'Hired' && (st !== stage || a.exit)).map((st) => (
-                              <option key={st}>{st}</option>
-                            ))}
-                          </optgroup>
-                          <optgroup label="Close out">
-                            {EXITS.filter((x) => !a.exit || x !== EXIT_OF[a.exit]).map((x) => (
-                              <option key={x}>{x}</option>
-                            ))}
-                          </optgroup>
-                          {a.exit && <option value="__reopen">Reopen at {a.exitFrom ? STAGE_OF[a.exitFrom] : 'Applied'}</option>}
-                        </select>
+                        {canEdit && (
+                          <select className="hm-move" aria-label={`Move ${a.job.title} application`} value="" disabled={busy} onChange={(e) => e.target.value && move(a, e.target.value as Target)}>
+                            <option value="">Move to…</option>
+                            <optgroup label="Stage">
+                              {STAGES.filter((st) => st !== 'Hired' && (st !== stage || a.exit)).map((st) => (
+                                <option key={st}>{st}</option>
+                              ))}
+                            </optgroup>
+                            <optgroup label="Close out">
+                              {EXITS.filter((x) => !a.exit || x !== EXIT_OF[a.exit]).map((x) => (
+                                <option key={x}>{x}</option>
+                              ))}
+                            </optgroup>
+                            {a.exit && <option value="__reopen">Reopen at {a.exitFrom ? STAGE_OF[a.exitFrom] : 'Applied'}</option>}
+                          </select>
+                        )}
+                        {canSchedule && canScheduleFor(a) && (
+                          <button type="button" className="hm-mini" onClick={() => setScheduleFor(a)} disabled={busy}>
+                            Schedule interview
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -510,6 +521,21 @@ export function ServerCandidateProfile({ id }: { id: string }) {
         </div>
       </Card>
 
+      <ServerInterviewDrawer
+        open={!!scheduleFor}
+        target={
+          scheduleFor
+            ? { applicationId: scheduleFor.id, candidateName: c.name, jobId: scheduleFor.job.id, jobTitle: scheduleFor.job.title, stage: scheduleFor.stage, locationId: c.location.id }
+            : undefined
+        }
+        onClose={() => setScheduleFor(null)}
+        onDone={(i) => {
+          setScheduleFor(null);
+          setInterviews((list) => [...list, i]);
+          // The stage may have moved forward, with a history line.
+          run(async () => patch(await pipelineApi.get(i.application.id)), `${ROUND_OF[i.round]} scheduled for ${fmtDate(i.date)} at ${i.time}.`);
+        }}
+      />
       <RejectDialog
         open={!!rejecting}
         onCancel={() => setRejecting(null)}

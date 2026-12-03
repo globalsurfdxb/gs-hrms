@@ -16,6 +16,7 @@ export function SearchSelect({
   placeholder = 'Select…',
   emptyText = 'No matches',
   disabled,
+  onSearch,
 }: {
   options: SearchOption[];
   value: string;
@@ -23,6 +24,8 @@ export function SearchSelect({
   placeholder?: string;
   emptyText?: string;
   disabled?: boolean;
+  /** The options come from a search elsewhere (a server): typing calls this, and the options are shown as given. */
+  onSearch?: (query: string) => void;
 }) {
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -31,11 +34,12 @@ export function SearchSelect({
 
   const selected = options.find((o) => o.value === value);
   const q = query.trim().toLowerCase();
-  const filtered = q ? options.filter((o) => `${o.label} ${o.meta ?? ''}`.toLowerCase().includes(q)) : options;
+  const filtered = q && !onSearch ? options.filter((o) => `${o.label} ${o.meta ?? ''}`.toLowerCase().includes(q)) : options;
 
   const openList = () => {
     if (disabled) return;
     setQuery('');
+    onSearch?.('');
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
     setOpen(true);
   };
@@ -86,6 +90,7 @@ export function SearchSelect({
         }}
         onChange={(e) => {
           setQuery(e.target.value);
+          onSearch?.(e.target.value);
           setActive(0);
           setOpen(true);
         }}

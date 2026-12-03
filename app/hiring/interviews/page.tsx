@@ -12,10 +12,16 @@ import { useScoped } from '@/components/hiring/useScoped';
 import { addDays, todayISO } from '@/lib/dates';
 import { appById, candById, jobById, setInterviewStatus } from '@/lib/hiringStore';
 import { Interview } from '@/lib/hiringTypes';
+import { API_ENABLED } from '@/lib/api';
+import { ServerInterviews } from '@/components/hiring/ServerInterviews';
 
 type Filter = 'upcoming' | 'past' | 'all';
 
 export default function InterviewsPage() {
+  return API_ENABLED ? <ServerInterviews /> : <LocalInterviews />;
+}
+
+function LocalInterviews() {
   const { s, interviews, loc, level } = useScoped();
   const actor = useActor();
   const [filter, setFilter] = useState<Filter>('upcoming');
