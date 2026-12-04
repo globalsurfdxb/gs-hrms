@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Card, CardHeader, EmptyState, Button } from '@/components/ui/Card';
 import { Avatar } from '@/components/ui/Avatar';
 import { ArrowLeftIcon, PeopleIcon, XIcon } from '@/components/icons';
-import { Banner, Hero, RejectDialog, StageBadge, TEXTAREA_STYLE, fmtDate, money, payUnit, useHiringLocation } from '@/components/hiring/HiringBits';
+import { Banner, Hero, OfferBadge, RejectDialog, StageBadge, TEXTAREA_STYLE, fmtDate, money, payUnit, useHiringLocation } from '@/components/hiring/HiringBits';
 import { ApiError, errorMessage } from '@/lib/api';
 import { can } from '@/lib/access';
 import { usePermissions } from '@/lib/auth';
@@ -13,6 +13,9 @@ import { EXITS, Exit, STAGES, Stage } from '@/lib/hiringTypes';
 import { type ServerJob, jobsApi } from '@/lib/jobsApi';
 import { MODE_OF, type ServerInterview, interviewsApi } from '@/lib/interviewsApi';
 import { ServerInterviewDrawer, canScheduleFor } from '@/components/hiring/ServerInterviewForm';
+import { ServerOfferDrawer } from '@/components/hiring/ServerOfferForm';
+import { ServerDocsPanel } from '@/components/hiring/ServerDocsPanel';
+import { type ApplicationDocuments, OFFER_STATUS_OF, type ServerOffer, docsLabel, documentsApi, offersApi } from '@/lib/offersApi';
 import {
   EXIT_CODE,
   EXIT_OF,
@@ -35,10 +38,15 @@ import {
    applications (BR-HIR-022); anyone else is "not found". Salary shows only when the server sends it
    (viewer.canSeeSalary). Tags, notes and moves need Candidates → Edit (viewer.canEdit); "Apply to another job" needs
    Candidates → Add. Scheduled interviews come from /hiring/interviews (Interviews → View); "Schedule interview" needs
-   Interviews → Add. Emails, pre-offer documents, offers and the employee link stay hidden until those parts are
+   Interviews → Add. With Offers → View each application shows its offer, and from HR interview on its pre-offer
+   documents (request, ask again, skip the check, reopen — as the server's viewer allows); "Create offer" (Offers →
+   Add) opens once the documents are cleared. Emails and the employee link stay hidden until those parts are
    connected. */
 
 type CandidateApp = ServerCandidateDetail['applications'][number];
+
+/** Stages where the pre-offer documents are asked for (as the frontend's profile). */
+const DOC_STAGES: readonly ServerStage[] = ['HR_INTERVIEW', 'OFFER'];
 type Target = Stage | Exit | '__reopen';
 
 const MAX_TAGS = 20;
@@ -58,7 +66,7 @@ interface Event {
   id: string;
   at: string;
   text: React.ReactNode;
-  kind: 'stage' | 'interview' | 'note' | 'system';
+  kind: 'stage' | 'interview' | 'note' | 'system' | 'offer';
 }
 
 export function ServerCandidateProfile({ id }: { id: string }) {
@@ -68,6 +76,8 @@ export function ServerCandidateProfile({ id }: { id: string }) {
   const seesInterviews = can(perms, 'hiring:recruiting:interviews');
   const seesJobs = can(perms, 'hiring:recruiting:jobs');
   const canSchedule = can(perms, 'hiring:recruiting:interviews', 'add');
+  const seesOffers = can(perms, 'hiring:recruiting:offers');
+  const canAddOffer = can(perms, 'hiring:recruiting:offers', 'add');
   const [c, setC] = useState<ServerCandidateDetail | null>(null);
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -77,6 +87,10 @@ export function ServerCandidateProfile({ id }: { id: string }) {
   const [msg, setMsg] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [scheduleFor, setScheduleFor] = useState<CandidateApp | null>(null);
+  // Per application: its offer (null = none yet) and its pre-offer documents. Missing = not loaded.
+  const [offers, setOffers] = useState<Record<string, ServerOffer | null>>({});
+  const [docs, setDocs] = useState<Record<string, ApplicationDocuments>>({});
+  const [offerFor, setOfferFor] = useState<CandidateApp | null>(null);
   const [note, setNote] = useState('');
   const [tag, setTag] = useState('');
   const [applyJob, setApplyJob] = useState('');
@@ -115,6 +129,29 @@ export function ServerCandidateProfile({ id }: { id: string }) {
       live = false;
     };
   }, [appKey, seesInterviews]);
+
+  // Each application's offer and, while it is still in the pipeline, its pre-offer documents. Asked again when an
+  // application is added, moves or is closed out.
+  const offerKey = c && seesOffers ? c.applications.map((a) => `${a.id}:${a.stage}:${a.exit ?? ''}`).join(',') : '';
+  useEffect(() => {
+    if (!offerKey) return;
+    let live = true;
+    const list = offerKey.split(',').map((k) => {
+      const [appId, stage, exit] = k.split(':');
+      return { appId, open: !exit && stage !== 'HIRED' };
+    });
+    Promise.all([
+      Promise.all(list.map((a) => offersApi.forApplication(a.appId).catch(() => undefined))),
+      Promise.all(list.map((a) => (a.open ? documentsApi.get(a.appId).catch(() => undefined) : undefined))),
+    ]).then(([os, ds]) => {
+      if (!live) return;
+      setOffers(Object.fromEntries(list.flatMap((a, n) => (os[n] === undefined ? [] : [[a.appId, os[n]]]))));
+      setDocs(Object.fromEntries(list.flatMap((a, n) => (ds[n] ? [[a.appId, ds[n]]] : []))));
+    });
+    return () => {
+      live = false;
+    };
+  }, [offerKey]);
 
   // Open jobs in the candidate's location, for "Apply to another job".
   const canApply = !!c?.viewer.canAddApplication && seesJobs;
@@ -214,6 +251,22 @@ export function ServerCandidateProfile({ id }: { id: string }) {
         </>
       ),
     })),
+    ...Object.values(offers).flatMap<Event>((o) =>
+      o
+        ? [
+            {
+              id: o.id,
+              at: o.respondedAt ?? o.sentAt ?? o.createdAt,
+              kind: 'offer',
+              text: (
+                <>
+                  Offer {o.code} for {o.job.title} is <b>{OFFER_STATUS_OF[o.status].toLowerCase()}</b>
+                </>
+              ),
+            },
+          ]
+        : [],
+    ),
     ...c.notes.map<Event>((n) => ({
       id: n.id,
       at: n.at,
@@ -395,6 +448,9 @@ export function ServerCandidateProfile({ id }: { id: string }) {
               {apps.map((a) => {
                 const stage = STAGE_OF[a.stage];
                 const at = STAGES.indexOf(stage);
+                const offer = offers[a.id];
+                const d = docs[a.id];
+                const offerable = canAddOffer && a.stage === 'OFFER' && !a.exit && offer === null;
                 return (
                   <div key={a.id} className="hm-appcard">
                     <div className="hm-appcard-top">
@@ -426,7 +482,21 @@ export function ServerCandidateProfile({ id }: { id: string }) {
                           {ROUND_OF[i.round]}: {fmtDate(i.date)} {i.time} · {MODE_OF[i.mode]}
                         </div>
                       ))}
-                    {(canEdit || canSchedule) && a.stage !== 'HIRED' && (
+                    {offer && (
+                      <div className="hm-card-note">
+                        Offer {offer.code} <OfferBadge status={OFFER_STATUS_OF[offer.status]} />
+                        {offer.total ? ` · ${money(Number(offer.total.amount), offer.currency)} ${payUnit(offer.currency)}` : ''} ·{' '}
+                        <Link href="/hiring/offers" style={{ color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }}>
+                          Offers
+                        </Link>
+                      </div>
+                    )}
+                    {!offer && !a.exit && DOC_STAGES.includes(a.stage) && d && (
+                      <div className="hm-card-note">
+                        <span className={`dc-chip tone-${docsLabel(d).tone}`}>{docsLabel(d).text}</span>
+                      </div>
+                    )}
+                    {(canEdit || canSchedule || offerable) && a.stage !== 'HIRED' && (
                       <div className="hm-card-act" style={{ marginTop: 10 }}>
                         {canEdit && (
                           <select className="hm-move" aria-label={`Move ${a.job.title} application`} value="" disabled={busy} onChange={(e) => e.target.value && move(a, e.target.value as Target)}>
@@ -447,6 +517,17 @@ export function ServerCandidateProfile({ id }: { id: string }) {
                         {canSchedule && canScheduleFor(a) && (
                           <button type="button" className="hm-mini" onClick={() => setScheduleFor(a)} disabled={busy}>
                             Schedule interview
+                          </button>
+                        )}
+                        {offerable && (
+                          <button
+                            type="button"
+                            className="hm-mini"
+                            onClick={() => setOfferFor(a)}
+                            disabled={busy || !d?.cleared}
+                            title={d?.cleared ? undefined : 'Clear the pre-offer documents first (see Pre-offer documents below)'}
+                          >
+                            Create offer
                           </button>
                         )}
                       </div>
@@ -471,6 +552,12 @@ export function ServerCandidateProfile({ id }: { id: string }) {
               </div>
             )}
           </Card>
+
+          {apps
+            .filter((a) => !a.exit && a.stage !== 'HIRED' && docs[a.id] && (DOC_STAGES.includes(a.stage) || docs[a.id].request))
+            .map((a) => (
+              <ServerDocsPanel key={a.id} docs={docs[a.id]} candidateName={c.name} jobTitle={a.job.title} onChange={(d) => setDocs((p) => ({ ...p, [a.id]: d }))} notify={notify} />
+            ))}
 
           <Card>
             <CardHeader title="Notes" />
@@ -507,7 +594,7 @@ export function ServerCandidateProfile({ id }: { id: string }) {
       </div>
 
       <Card className="row-gap">
-        <CardHeader title="Activity timeline" sub={seesInterviews ? 'Stage changes, interviews and notes' : 'Stage changes and notes'} />
+        <CardHeader title="Activity timeline" sub={['Stage changes', seesInterviews && 'interviews', seesOffers && 'offers', 'notes'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')} />
         <div className="hm-feed">
           {events.map((e) => (
             <div key={e.id} className="hm-feed-row">
@@ -534,6 +621,15 @@ export function ServerCandidateProfile({ id }: { id: string }) {
           setInterviews((list) => [...list, i]);
           // The stage may have moved forward, with a history line.
           run(async () => patch(await pipelineApi.get(i.application.id)), `${ROUND_OF[i.round]} scheduled for ${fmtDate(i.date)} at ${i.time}.`);
+        }}
+      />
+      <ServerOfferDrawer
+        target={offerFor ? { applicationId: offerFor.id, candidateId: c.id, candidateName: c.name, jobId: offerFor.job.id, jobTitle: offerFor.job.title, locationId: c.location.id } : null}
+        onClose={() => setOfferFor(null)}
+        onDone={(o) => {
+          setOfferFor(null);
+          setOffers((p) => ({ ...p, [o.application.id]: o }));
+          notify(`Offer ${o.code} saved as a draft. Prepare its letter and send it from the Offers page.`);
         }}
       />
       <RejectDialog

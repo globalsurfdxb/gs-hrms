@@ -17,8 +17,14 @@ import { useScoped } from '@/components/hiring/useScoped';
 import { daysBetween, todayISO } from '@/lib/dates';
 import { Application, Offer } from '@/lib/hiringTypes';
 import { appById, candById, jobById, offerForApp, setOfferStatus } from '@/lib/hiringStore';
+import { API_ENABLED } from '@/lib/api';
+import { ServerOffers } from '@/components/hiring/ServerOffers';
 
 export default function OffersPage() {
+  return API_ENABLED ? <ServerOffers /> : <LocalOffers />;
+}
+
+function LocalOffers() {
   const { s, level, offers, applications } = useScoped();
   const actor = useActor();
   const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);

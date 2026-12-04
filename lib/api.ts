@@ -63,6 +63,25 @@ export async function apiText(path: string, query?: Query): Promise<{ text: stri
   return { text: await res.text(), filename };
 }
 
+/** A file the server builds (a PDF letter): its bytes and the file name the server suggests. */
+export async function apiBlob(path: string, query?: Query): Promise<{ blob: Blob; filename: string | null }> {
+  const res = await send('GET', path, undefined, query);
+  const filename = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? null;
+  return { blob: await res.blob(), filename };
+}
+
+/** Hands a downloaded file to the browser to save. */
+export function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** A message for the user. Validation errors (`request.invalid`) list their messages in `details.fields`. */
 export function errorMessage(e: unknown): string {
   if (!(e instanceof ApiError)) return 'Something went wrong. Try again.';

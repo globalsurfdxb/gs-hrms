@@ -13,13 +13,15 @@ import { EXITS, Exit, SOURCES, STAGES, Stage } from '@/lib/hiringTypes';
 import type { ServerJobDetail as JobData } from '@/lib/jobsApi';
 import { EXIT_CODE, EXIT_OF, ROUND_OF, SOURCE_OF, STAGE_CODE, STAGE_OF, ServerApplication, ServerApplicationDetail, candidatesApi, pipelineApi } from '@/lib/candidatesApi';
 import { ServerInterviewDrawer, canScheduleFor } from '@/components/hiring/ServerInterviewForm';
+import { ServerOfferDrawer } from '@/components/hiring/ServerOfferForm';
 
 /* One job's pipeline from the backend (local development): the board and the list, as in Pipeline.tsx. Every
    application on the job is loaded once (the server allows 200 a page; a job has far fewer), so the stage strip,
    filters, sort and paging work on that list here. Moves, close-outs and reopening go to the server one candidate at a
    time; its answer replaces the row. Who may move comes from each row's `viewer.canEdit`. "Interview" on a card
-   schedules one (Interviews → Add) and reloads that row, whose stage may move forward. Offers, pre-offer documents
-   and stage emails are connected in later steps, so their buttons are not shown here. */
+   schedules one (Interviews → Add) and reloads that row, whose stage may move forward. "Offer" on a card at the Offer
+   stage (Offers → Add) opens the offer form, which first checks for an offer already made and for the pre-offer
+   documents. Stage emails are connected in a later step. */
 
 type Target = Stage | Exit;
 const isExitTarget = (t: Target): t is Exit => (EXITS as readonly string[]).includes(t);
@@ -79,6 +81,7 @@ export function ServerPipeline({
   // Without Interviews → View the server leaves out the next interview, so its filter and column would mislead.
   const seesInterviews = can(perms, 'hiring:recruiting:interviews');
   const canSchedule = can(perms, 'hiring:recruiting:interviews', 'add');
+  const canAddOffer = can(perms, 'hiring:recruiting:offers', 'add');
   const [view, setView] = useState<'board' | 'list'>(() => (apps.length > 30 ? 'list' : 'board'));
   const [f, setF] = useState<Filters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
@@ -93,6 +96,7 @@ export function ServerPipeline({
   const [tagText, setTagText] = useState('');
   const [busy, setBusy] = useState(false);
   const [interviewFor, setInterviewFor] = useState<ServerApplication | null>(null);
+  const [offerFor, setOfferFor] = useState<ServerApplication | null>(null);
 
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => {
     setF((p) => ({ ...p, [k]: v }));
@@ -300,6 +304,9 @@ export function ServerPipeline({
     return iv ? `${ROUND_OF[iv.round]} · ${fmtDate(iv.date)} ${iv.time}` : '—';
   };
 
+  /** A card where "Offer" can start one (the form says if one exists or the documents are not cleared). */
+  const offerable = (a: ServerApplication) => canAddOffer && a.stage === 'OFFER' && !a.exit;
+
   const renderCard = (a: ServerApplication) => {
     const c = a.candidate;
     const days = daysSince(a.stageChangedAt);
@@ -337,12 +344,17 @@ export function ServerPipeline({
           </div>
         )}
         {a.nextInterview && <div className="hm-card-note">{nextStep(a)}</div>}
-        {(a.viewer.canEdit || (canSchedule && canScheduleFor(a))) && (
+        {(a.viewer.canEdit || (canSchedule && canScheduleFor(a)) || offerable(a)) && (
           <div className="hm-card-act">
             {a.viewer.canEdit && moveMenu(a)}
             {canSchedule && canScheduleFor(a) && (
               <button type="button" className="hm-mini" onClick={() => setInterviewFor(a)} disabled={closed || busy}>
                 Interview
+              </button>
+            )}
+            {offerable(a) && (
+              <button type="button" className="hm-mini" onClick={() => setOfferFor(a)} disabled={closed || busy}>
+                Offer
               </button>
             )}
           </div>
@@ -749,6 +761,18 @@ export function ServerPipeline({
             .get(i.application.id)
             .then((d) => onApps((rows) => rows.map((r) => (r.id === d.id ? d : r))))
             .catch(() => undefined);
+        }}
+      />
+      <ServerOfferDrawer
+        target={
+          offerFor
+            ? { applicationId: offerFor.id, candidateId: offerFor.candidate.id, candidateName: offerFor.candidate.name, jobId: job.id, jobTitle: job.title, locationId: job.location.id }
+            : null
+        }
+        onClose={() => setOfferFor(null)}
+        onDone={(o) => {
+          setOfferFor(null);
+          notify(`Offer ${o.code} saved as a draft for ${o.candidate.name}. Prepare its letter and send it from the Offers page.`);
         }}
       />
     </div>
