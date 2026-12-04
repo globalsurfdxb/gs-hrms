@@ -11,9 +11,15 @@ import { downloadCsv } from '@/lib/csv';
 import { daysBetween, todayISO } from '@/lib/dates';
 import { candById, isActiveApp, recruiterIdOf } from '@/lib/hiringStore';
 import { SOURCES, STAGES } from '@/lib/hiringTypes';
+import { API_ENABLED } from '@/lib/api';
+import { ServerHiringReports } from '@/components/hiring/ServerHiringReports';
 
 /** Funnel, sources, rejection reasons and ageing for the chosen location. Phase 1 keeps these to the data the pipeline already records. */
 export default function HiringReportsPage() {
+  return API_ENABLED ? <ServerHiringReports /> : <LocalHiringReports />;
+}
+
+function LocalHiringReports() {
   const { s, jobs: allJobs, applications: allApplications, offers: allOffers, loc } = useScoped();
   const today = todayISO();
   const [recruiter, setRecruiter] = useState('All');
