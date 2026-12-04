@@ -13,10 +13,16 @@ import { useScoped } from '@/components/hiring/useScoped';
 import { candById, canDecideStep, interviewsForApp, isActiveApp, jobById } from '@/lib/hiringStore';
 import { Application, STAGES } from '@/lib/hiringTypes';
 import { useApp } from '@/context/AppContext';
+import { API_ENABLED } from '@/lib/api';
+import { ServerHiringDashboard } from '@/components/hiring/ServerHiringDashboard';
 
 const STAGE_SHORT: Record<(typeof STAGES)[number], string> = { Applied: 'Applied', Screening: 'Screening', 'Technical Interview': 'Technical', 'HR Interview': 'HR round', Offer: 'Offer', Hired: 'Hired' };
 
 export default function HiringDashboardPage() {
+  return API_ENABLED ? <ServerHiringDashboard /> : <LocalHiringDashboard />;
+}
+
+function LocalHiringDashboard() {
   const { s, level, me, loc, currency, jobs, requisitions, applications, interviews, offers } = useScoped();
   const { role } = useApp();
   const today = todayISO();
