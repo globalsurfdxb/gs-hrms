@@ -33,7 +33,7 @@ export function ServerOperationsHub() {
     { href: '/hiring/operations/offer-letter', icon: <FileTextIcon />, tone: 'green', title: 'Offer letter', desc: 'The offer letter template for each location and company, and the signatory.', status: 'Letter templates and settings', cta: 'Manage the letter' },
     { href: '/hiring/operations/stage-emails', icon: <FlowIcon />, tone: 'purple', title: 'Stage emails', desc: 'Choose which email goes out at each stage, and whether it is sent automatically or you confirm it first.', status: counts ? `${active} of ${counts.rules.length} moments send an email` : '…', cta: 'Set up stage emails' },
     { href: '/hiring/operations/integrations', icon: <GridIcon />, tone: 'teal', title: 'Sender and sending', desc: 'The name and address emails come from, the signature, and whether the server can send email.', status: !sending ? '…' : sending.configured ? `Sending set up · from ${counts?.settings.fromAddress}` : 'Sending not set up on the server', cta: 'Open settings' },
-    { href: '/hiring/operations/mail-log', icon: <HistoryIcon />, tone: 'amber', title: 'Sent mail log', desc: 'Every email the module has made, who sent it and when.', status: 'All emails to candidates', cta: 'Open the log' },
+    { href: '/hiring/operations/mail-log', icon: <HistoryIcon />, tone: 'amber', title: 'Mail log', desc: 'Emails waiting for the hiring team (send, edit or skip), and every email sent to candidates.', status: 'Waiting to send and all emails', cta: 'Open the log' },
   ];
 
   return (

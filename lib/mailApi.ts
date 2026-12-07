@@ -210,6 +210,11 @@ export const mailApi = {
   send: (m: Pick<MailMessage, 'id' | 'updatedAt'>, edit: DraftEdit = {}) => api<MailMessage>('POST', `/hiring/mail/messages/${m.id}/send`, { ...edit, updatedAt: m.updatedAt }),
   /** Nothing is sent; the draft stays in the log as skipped. */
   skip: (m: Pick<MailMessage, 'id' | 'updatedAt'>) => api<MailMessage>('POST', `/hiring/mail/messages/${m.id}/skip`, { updatedAt: m.updatedAt }),
+  /** The mail log (Candidates → View and full hiring access), newest first. */
+  log: (query: { q?: string; status?: MailStatus; trigger?: MailTrigger; page: number; pageSize: number }) =>
+    api<{ items: MailMessage[]; total: number; page: number; pageSize: number }>('GET', '/hiring/mail/messages', undefined, query),
+  /** Drafts and failed emails waiting for HR, oldest first; scoped to your own jobs without full access. */
+  outbox: async () => (await api<{ items: MailMessage[] }>('GET', '/hiring/mail/outbox')).items,
   /** The profile's Emails card, newest first (at most 100). Candidates → View; interviewers do not see them. */
   forCandidate: async (candidateId: string) => (await api<{ items: MailMessage[] }>('GET', `/hiring/candidates/${candidateId}/emails`)).items,
   /** Email the candidate (Candidates → Edit). The server fills the {{fields}}; queued at once. */

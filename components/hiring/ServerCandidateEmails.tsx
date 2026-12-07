@@ -207,7 +207,8 @@ export function ServerCandidateEmails({
 
 /* ---------------------------------------------------------------------- edit a waiting email */
 
-function EditDraftDrawer({ message: m, onClose, onSent }: { message: MailMessage; onClose: () => void; onSent: (m: MailMessage) => void }) {
+/** Edit a waiting email and send it (also used by Operations → Mail log). */
+export function EditDraftDrawer({ message: m, onClose, onSent }: { message: MailMessage; onClose: () => void; onSent: (m: MailMessage) => void }) {
   const [v, setV] = useState({ subject: m.subject, body: m.body, cc: m.cc.join(', '), bcc: m.bcc.join(', ') });
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
