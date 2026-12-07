@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import type { StageMail } from '@/lib/mailApi';
 import type { Exit, Source, Stage } from '@/lib/hiringTypes';
 import type { PersonRef, Ref } from '@/lib/requisitionsApi';
 
@@ -104,6 +105,8 @@ export interface StageChange {
 export interface ServerApplicationDetail extends ServerApplication {
   /** Oldest first. */
   history: StageChange[];
+  /** On an action only: the email it made (a DRAFT to send / edit / skip, or one already queued), or null. */
+  mail?: StageMail | null;
 }
 
 export interface Money {
