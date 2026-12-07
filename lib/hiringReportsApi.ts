@@ -52,13 +52,13 @@ export interface HiringDashboard {
   offers: {
     /** DRAFT or SENT. */
     pending: number;
-    /** Accepted, declined, or sent and past expiry. */
+    /** Accepted, declined, expired, or sent and past expiry. */
     answered: number;
     accepted: number;
     /** Whole percent; null with nothing answered. */
     acceptanceRate: number | null;
     averageDaysToHire: number | null;
-    /** Sent, 3 days or less left (from yesterday on). */
+    /** Sent or expired, 3 days or less left (from yesterday on). */
     expiring: OfferRow[];
     /** Accepted, no employee yet, soonest joining first. */
     readyToOnboard: OfferRow[];

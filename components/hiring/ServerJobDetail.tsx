@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, EmptyState, Button } from '@/components/ui/Card';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DateField } from '@/components/ui/DateField';
 import { ArrowLeftIcon, HistoryIcon, JoinIcon, PlusIcon, WarnIcon } from '@/components/icons';
 import { Banner, Hero, JobBadge, fmtDate, payUnit } from '@/components/hiring/HiringBits';
 import { ServerRecruiterDrawer } from '@/components/hiring/ServerJobForm';
 import { ServerPipeline } from '@/components/hiring/ServerPipeline';
 import { ServerCandidateDrawer } from '@/components/hiring/ServerCandidateForm';
 import { ApiError, errorMessage } from '@/lib/api';
+import { todayISO } from '@/lib/dates';
 import { can } from '@/lib/access';
 import { usePermissions } from '@/lib/auth';
 import { ServerApplication, pipelineApi } from '@/lib/candidatesApi';
@@ -49,6 +52,7 @@ export function ServerJobDetail({ id }: { id: string }) {
   const [loadError, setLoadError] = useState('');
   const [tab, setTab] = useState<'pipeline' | 'details' | 'history'>('pipeline');
   const [changing, setChanging] = useState(false);
+  const [reopening, setReopening] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
   const [apps, setApps] = useState<ServerApplication[] | null>(null);
@@ -144,7 +148,7 @@ export function ServerJobDetail({ id }: { id: string }) {
         actions={
           <>
             {job.viewer.actions.map((a) => (
-              <Button key={a} disabled={busy} onClick={() => act(a)}>
+              <Button key={a} disabled={busy} onClick={() => (a === 'reopen' ? setReopening(true) : act(a))}>
                 {JOB_ACTION_LABEL[a]}
               </Button>
             ))}
@@ -227,7 +231,7 @@ export function ServerJobDetail({ id }: { id: string }) {
                         <div>
                           {h.text}
                           <small>
-                            {h.by} · {localTime(h.at)}
+                            {h.by === 'system' ? 'System (automatic)' : h.by} · {localTime(h.at)}
                           </small>
                         </div>
                         <span className="hm-hist-k">Job</span>
@@ -282,6 +286,17 @@ export function ServerJobDetail({ id }: { id: string }) {
         </div>
       )}
 
+      {reopening && (
+        <ReopenDialog
+          job={job}
+          onClose={() => setReopening(false)}
+          onDone={(j) => {
+            setReopening(false);
+            setJob(j);
+            setMsg({ text: `Job is open again until ${fmtDate(j.closingDate)}.`, tone: 'info' });
+          }}
+        />
+      )}
       <ServerRecruiterDrawer
         job={changing ? job : null}
         onClose={() => setChanging(false)}
@@ -303,5 +318,60 @@ export function ServerJobDetail({ id }: { id: string }) {
         }}
       />
     </div>
+  );
+}
+
+/** Reopen a closed job (BR-HIR-051): the system closes a job the day after its closing date, so reopening needs a
+    closing date of today or later. It keeps the current one while that is still ahead, else asks for a new one. The
+    server checks the date in the job's location (409 job.closing_date_passed). */
+function ReopenDialog({ job, onClose, onDone }: { job: JobData; onClose: () => void; onDone: (j: JobData) => void }) {
+  const today = todayISO();
+  const ahead = job.closingDate >= today;
+  const [date, setDate] = useState(ahead ? job.closingDate : '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const confirm = async () => {
+    if (busy) return;
+    if (!date) return setError('Choose the new closing date.');
+    if (date < today) return setError('The closing date must be today or later.');
+    setBusy(true);
+    try {
+      onDone(await jobsApi.reopen(job.id, date === job.closingDate ? undefined : date));
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ConfirmDialog
+      open
+      title={`Reopen ${job.code}?`}
+      confirmLabel={busy ? 'Reopening…' : 'Reopen job'}
+      onCancel={onClose}
+      onConfirm={() => void confirm()}
+      message={
+        <div style={{ display: 'grid', gap: 10, textAlign: 'left' }}>
+          <span>
+            {ahead
+              ? `${job.title} takes applications again until its closing date. Change the date if it should stay open longer.`
+              : `The closing date ${fmtDate(job.closingDate)} has passed. Choose a new one: the job closes by itself the day after it.`}
+          </span>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13, fontWeight: 600 }}>
+            Closing date
+            <DateField
+              value={date}
+              min={today}
+              onChange={(e) => {
+                setDate(e.target.value);
+                setError('');
+              }}
+            />
+          </label>
+          {error && <span style={{ color: '#B91C1C', fontSize: 13, fontWeight: 600 }}>{error}</span>}
+        </div>
+      }
+    />
   );
 }

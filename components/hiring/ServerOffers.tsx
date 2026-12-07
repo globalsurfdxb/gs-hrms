@@ -18,6 +18,7 @@ import { candidatesApi } from '@/lib/candidatesApi';
 import {
   type ApplicationDocuments,
   OFFER_STATUS_OF,
+  isOut,
   type OfferSummary,
   type ServerOffer,
   type ServerOfferStatus,
@@ -37,6 +38,7 @@ const FILTERS: { status: ServerOfferStatus | 'ALL'; label: string }[] = [
   { status: 'ALL', label: 'All' },
   { status: 'DRAFT', label: 'Draft' },
   { status: 'SENT', label: 'Awaiting reply' },
+  { status: 'EXPIRED', label: 'Expired' },
   { status: 'ACCEPTED', label: 'Accepted' },
   { status: 'DECLINED', label: 'Declined' },
 ];
@@ -142,6 +144,7 @@ function OfferList({ loc }: { loc: string }) {
         items={[
           { label: 'Offers', value: summary?.total ?? '—', icon: <FileTextIcon />, tone: 'blue', hint: 'In this location' },
           { label: 'Awaiting reply', value: summary?.sent ?? '—', icon: <ClockIcon />, tone: 'amber', hint: 'Sent to candidates' },
+          { label: 'Expired', value: summary?.expired ?? '—', icon: <ClockIcon />, tone: 'red', hint: 'No answer by the expiry date' },
           { label: 'Accepted', value: summary?.accepted ?? '—', icon: <CheckIcon />, tone: 'green', hint: summary ? `${summary.acceptedNotOnboarded} ready for onboarding` : 'Ready for onboarding' },
           { label: 'Waiting for an offer', value: summary?.waitingForOffer ?? '—', icon: <JoinIcon />, tone: 'purple', hint: 'At the Offer stage' },
         ]}
@@ -233,6 +236,11 @@ function OfferList({ loc }: { loc: string }) {
                         </td>
                         <td className="mono">
                           {fmtDate(o.expiryDate)}
+                          {o.status === 'EXPIRED' && (
+                            <div className="tx-s" style={{ color: '#B91C1C' }}>
+                              No answer — record it or withdraw
+                            </div>
+                          )}
                           {o.status === 'SENT' && (o.expired || left <= 3) && (
                             <div className="tx-s" style={{ color: o.expired ? '#B91C1C' : '#B45309' }}>
                               {o.expired ? 'Past expiry' : left <= 0 ? 'Expires today' : `${left} day${left === 1 ? '' : 's'} left`}
@@ -241,7 +249,7 @@ function OfferList({ loc }: { loc: string }) {
                         </td>
                         <td>
                           <OfferBadge status={OFFER_STATUS_OF[o.status]} />
-                          {o.status === 'SENT' && (
+                          {isOut(o.status) && (
                             <div className="hm-chips">
                               <span className={`hm-chip ${o.link.viewedAt ? 'on' : ''}`}>{o.link.viewedAt ? 'Opened' : 'Not opened'}</span>
                               <span className={`hm-chip ${o.link.downloadedAt ? 'on' : ''}`}>{o.link.downloadedAt ? 'Downloaded' : 'Not downloaded'}</span>
@@ -355,13 +363,14 @@ function NewOfferPicker({ loc, onClose, onPick }: { loc: string; onClose: () => 
   useEffect(() => {
     let live = true;
     (async () => {
-      const [cands, drafts, sent] = await Promise.all([
+      const [cands, drafts, sent, expired] = await Promise.all([
         candidatesApi.list({ stage: 'OFFER', locationId: loc, page: 1, pageSize: 100 }),
         offersApi.list({ status: 'DRAFT', locationId: loc, page: 1, pageSize: 100 }),
         offersApi.list({ status: 'SENT', locationId: loc, page: 1, pageSize: 100 }),
+        offersApi.list({ status: 'EXPIRED', locationId: loc, page: 1, pageSize: 100 }),
       ]);
       // An accepted offer moves the candidate to Hired and a declined one closes them out, so only these count.
-      const offered = new Set([...drafts.items, ...sent.items].map((o) => o.application.id));
+      const offered = new Set([...drafts.items, ...sent.items, ...expired.items].map((o) => o.application.id));
       const targets = cands.items.flatMap((c) =>
         c.applications
           .filter((a) => a.stage === 'OFFER' && !a.exit && !offered.has(a.id))
