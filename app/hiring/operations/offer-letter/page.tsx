@@ -24,6 +24,12 @@ import {
   templateFor,
   useLetterState,
 } from '@/lib/hiringLetters';
+import { API_ENABLED } from '@/lib/api';
+import { ServerOfferLetterSettings } from '@/components/hiring/ServerOfferLetterSettings';
+
+export default function OfferLetterSetupPage() {
+  return API_ENABLED ? <ServerOfferLetterSettings /> : <LocalOfferLetterSetupPage />;
+}
 
 const KNOWN = new Set(LETTER_FIELDS.map((f) => f.key));
 const SLOTS = [
@@ -33,7 +39,7 @@ const SLOTS = [
 
 /** The offer letter template. HR uploads a Word, HTML or text file once; each offer merges it with the candidate's
     details and the result is what the candidate reads, downloads and answers on their link. */
-export default function OfferLetterSetupPage() {
+function LocalOfferLetterSetupPage() {
   const ls = useLetterState();
   const actor = useActor();
   const fileRef = useRef<HTMLInputElement>(null);

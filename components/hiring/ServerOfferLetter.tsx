@@ -10,6 +10,7 @@ import { OfferBadge, fmtDate, money, payUnit } from '@/components/hiring/HiringB
 import { errorMessage } from '@/lib/api';
 import { can } from '@/lib/access';
 import { usePermissions } from '@/lib/auth';
+import { useOrg } from '@/context/OrgContext';
 import { cleanHtml } from '@/lib/hiringLetters';
 import { type MailMessage, type MailStatus, type StageMail, mailApi } from '@/lib/mailApi';
 import { OFFER_STATUS_OF, isOut, type ServerOffer, type ServerOfferDetail, letterSource, offersApi } from '@/lib/offersApi';
@@ -48,6 +49,7 @@ export function ServerOfferLetter({ offerId, onClose, onChanged, notify }: { off
 
 function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; onClose: () => void; onChanged: (offer: ServerOffer) => void; notify: Notify }) {
   const perms = usePermissions() ?? [];
+  const { companies } = useOrg();
   const canSendMail = can(perms, 'hiring:recruiting:candidates', 'edit');
   const [o, setO] = useState<ServerOfferDetail | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -81,6 +83,8 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
 
   const allows = (a: ServerOffer['viewer']['actions'][number]) => o.viewer.actions.includes(a);
   const canPrepare = allows('PREPARE_LETTER');
+  // The issuing company: another active company of the offer's location (or one in both), chosen while DRAFT.
+  const issuers = companies.filter((c) => c.status === 'Active' && (c.location === o.location.id || c.location === 'Both'));
   const missing = o.status === 'DRAFT' && o.letterHtml ? [...new Set([...o.letterHtml.matchAll(FIELD)].map((m) => m[1]))] : [];
   const unit = payUnit(o.currency);
 
@@ -106,6 +110,13 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
   const prepare = () => {
     if (o.letterEdited && !window.confirm('Preparing the letter again from the template replaces the text you edited for this candidate. Continue?')) return;
     void run(() => offersApi.prepareLetter(o.id), o.letterPrepared ? `Letter for ${o.code} prepared again from the template.` : undefined);
+  };
+
+  const issueFrom = (companyId: string) => {
+    const c = issuers.find((x) => x.id === companyId);
+    if (!c || companyId === o.company.id) return;
+    if (o.letterEdited && !window.confirm(`Issuing from ${c.name} prepares the letter again from its template, replacing the text you edited. Continue?`)) return;
+    void run(() => offersApi.prepareLetter(o.id, { companyId }), `${o.code} is now issued by ${c.name}; the letter was prepared from its template.`);
   };
 
   const saveEdit = async () => {
@@ -197,7 +208,20 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
               </div>
               <div>
                 <dt>Company</dt>
-                <dd>{o.company.name}</dd>
+                <dd>
+                  {canPrepare && o.status === 'DRAFT' && issuers.length > 1 && !editing ? (
+                    <select value={o.company.id} disabled={busy} aria-label="Issuing company" onChange={(e) => issueFrom(e.target.value)}>
+                      {!issuers.some((c) => c.id === o.company.id) && <option value={o.company.id}>{o.company.name}</option>}
+                      {issuers.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    o.company.name
+                  )}
+                </dd>
               </div>
               {o.total && (
                 <div>
