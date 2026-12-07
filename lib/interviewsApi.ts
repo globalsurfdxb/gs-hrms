@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import type { StageMail } from '@/lib/mailApi';
 import type { InterviewMode, InterviewStatus } from '@/lib/hiringTypes';
 import type { ServerExit, ServerRound, ServerStage } from '@/lib/candidatesApi';
 import type { PersonRef, Ref } from '@/lib/requisitionsApi';
@@ -17,6 +18,8 @@ export const STATUS_OF: Record<ServerInterviewStatus, InterviewStatus> = { SCHED
 
 export interface ServerInterview {
   id: string;
+  /** On schedule / reschedule only: the invitation email it made (a DRAFT to send / edit / skip), or null. */
+  mail?: StageMail | null;
   application: { id: string; stage: ServerStage; exit: ServerExit | null };
   /** The candidate (id and name). */
   candidate: Ref;

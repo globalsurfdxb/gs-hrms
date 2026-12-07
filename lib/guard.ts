@@ -1,7 +1,7 @@
 import { directReports } from '@/lib/data';
 import { PERS, resolveLocation } from '@/lib/nav';
 import { Role } from '@/lib/types';
-import { hiringLevel } from '@/lib/hiringAccess';
+import { hiringLevel, hiringPageAllowed } from '@/lib/hiringAccess';
 import { can } from '@/lib/access';
 import { featuresFor, navAccess } from '@/lib/navAccess';
 
@@ -22,8 +22,10 @@ export function routeAllowed(role: Role, pathname: string, me: { id: string; emp
   if (/^\/my\/interviews\/[^/]+$/.test(path)) return nav.shows('/my/interviews');
   if (path.startsWith('/my/')) return nav.shows(path);
 
-  // Hiring Management: HR and administrators run it; a Team Lead works with their own requisitions and jobs.
+  // Hiring Management. Connected: each page follows its permission (lib/hiringAccess.ts). Demo: HR and administrators
+  // run it; a Team Lead works with their own requisitions and jobs.
   if (path === '/hiring' || path.startsWith('/hiring/')) {
+    if (perms) return hiringPageAllowed(path, perms);
     const level = hiringLevel(role);
     // An interviewer of any role may open the profile of a candidate they are assigned to (the page checks the assignment).
     if (/^\/hiring\/candidates\/[^/]+$/.test(path)) return true;

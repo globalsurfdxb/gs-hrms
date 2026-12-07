@@ -96,6 +96,9 @@ export function buildCatalog(): AccessModule[] {
       cat('hiring', 'requisitions', 'Requisitions', 2, ['Requisitions', 'Requisition approvals']),
       cat('hiring', 'recruiting', 'Recruiting', 4, ['Jobs', 'Candidates', 'Interviews', 'Offers']),
       cat('hiring', 'reports', 'Reports', 4, ['Hiring reports']),
+      // Q3 (decided 2026-12-03): Operations settings — email templates, stage emails, sender, offer letter. Only Edit
+      // beyond View; HR and Super Admin edit, the Talent Acquisition Manager views (defaultActions).
+      { ...cat('hiring', 'operations', 'Operations', 4, ['Settings']), features: [{ id: 'hiring:operations:settings', label: 'Settings', actions: ['edit'] }] },
     ],
   };
   const asset: AccessModule = {
@@ -169,7 +172,8 @@ function defaultActions(role: Role, moduleId: string, c: AccessCategory, f: Acce
   if (role === 'Super Admin') return have;
   if (role === 'HR') return moduleId === 'administration' ? have.filter((a) => a !== 'delete') : have;
   if (role === 'Office Admin') return have.filter((a) => a !== 'delete');
-  if (isTalentRole(role) && moduleId === 'hiring') return have.filter((a) => a !== 'delete');
+  // The Talent Acquisition Manager sees the Operations settings but does not change them (Q3).
+  if (isTalentRole(role) && moduleId === 'hiring') return c.id === 'operations' ? [] : have.filter((a) => a !== 'delete');
   if (c.rank <= 2) return have.filter((a) => (role === 'Team Lead' || role === 'Talent Acquisition Manager' ? a !== 'delete' : a === 'add'));
   return [];
 }

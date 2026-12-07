@@ -23,22 +23,23 @@ import {
 } from '@/lib/mailApi';
 
 /* Operations → Email templates, from the backend (local development): GET/POST/PUT/DELETE /hiring/mail/templates,
-   reset and preview (BR-HIR-036/037). Offers → View and full hiring access to see them; Add, Edit and Delete as the
-   Offers permission allows (the server checks both and its message is shown when it refuses). Plain text with
+   reset and preview (BR-HIR-036/037). Operations → Settings to see them and Edit to add, change or delete (Q3; the server
+   checks the same and its message is shown when it refuses). Plain text with
    {{fields}}: the preview is made by the server with sample values and the signature, and lists any field it cannot
    fill — saving is refused then. Built-ins can be edited and reset, never deleted; a template a stage email sends
    cannot be deleted. */
 
-const FEATURE = 'hiring:recruiting:offers';
+// Operations → Settings (Q3): it has only Edit beyond View, which covers adding and deleting templates too.
+const FEATURE = 'hiring:operations:settings';
 type Draft = { name: string; category: MailCategory; subject: string; body: string; locationId: string; attachments: string[] };
 const blank = (): Draft => ({ name: '', category: 'OTHER', subject: '', body: '', locationId: '', attachments: [] });
 const draftOf = (t: MailTemplate): Draft => ({ name: t.name, category: t.category, subject: t.subject, body: t.body, locationId: t.location?.id ?? '', attachments: t.attachments });
 
 export function ServerMailTemplates() {
   const perms = usePermissions() ?? [];
-  const canAdd = can(perms, FEATURE, 'add');
+  const canAdd = can(perms, FEATURE, 'edit');
   const canEdit = can(perms, FEATURE, 'edit');
-  const canDelete = can(perms, FEATURE, 'delete');
+  const canDelete = can(perms, FEATURE, 'edit');
   const [data, setData] = useState<MailTemplateList | null>(null);
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);

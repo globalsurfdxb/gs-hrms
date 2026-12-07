@@ -1,4 +1,5 @@
 import { Company, Department, Employee, Role } from '@/lib/types';
+import { can } from '@/lib/access';
 
 /* Who works with Hiring Management. Kept apart from the data store so the route guard and the module switcher can
    ask without loading the hiring data. A backend must enforce the same rules on every request. */
@@ -10,6 +11,47 @@ export type HiringLevel = 'full' | 'manager' | 'none';
 
 export const hiringLevel = (role: Role): HiringLevel =>
   role === 'Super Admin' || role === 'HR' || role === 'Office Admin' || role === 'Talent Acquisition Manager' ? 'full' : role === 'Team Lead' || role === 'Recruiter' ? 'manager' : 'none';
+
+/* Connected to the backend, access follows the granted permissions as the server decides (Q22), not the role name:
+   full hiring access = Jobs → View AND Requisitions → View; otherwise any hiring permission works with the caller's own
+   requisitions and jobs. The demo build keeps the role rules above. */
+
+export const HIRING_FEATURES = {
+  requisitions: 'hiring:requisitions:requisitions',
+  jobs: 'hiring:recruiting:jobs',
+  candidates: 'hiring:recruiting:candidates',
+  interviews: 'hiring:recruiting:interviews',
+  offers: 'hiring:recruiting:offers',
+  reports: 'hiring:reports:hiring-reports',
+  settings: 'hiring:operations:settings',
+} as const;
+
+/** The hiring level: by permission when connected (`perms` given), by role in the demo. */
+export function hiringLevelFor(role: Role, perms: string[] | null): HiringLevel {
+  if (!perms) return hiringLevel(role);
+  if (can(perms, HIRING_FEATURES.jobs) && can(perms, HIRING_FEATURES.requisitions)) return 'full';
+  return perms.some((p) => p.startsWith('hiring:')) ? 'manager' : 'none';
+}
+
+/** Connected: may this hiring page open? Each page follows the feature it shows, as the server checks its calls. */
+export function hiringPageAllowed(path: string, perms: string[]): boolean {
+  const full = hiringLevelFor('Employee', perms) === 'full';
+  const has = (id: string) => can(perms, id);
+  // An interviewer may open the profile of a candidate they are assigned to (the server checks the assignment).
+  if (/^\/hiring\/candidates\/[^/]+$/.test(path)) return true;
+  if (path === '/hiring' || path === '/hiring/dashboard') return hiringLevelFor('Employee', perms) !== 'none';
+  if (path.startsWith('/hiring/requisitions')) return has(HIRING_FEATURES.requisitions);
+  if (path.startsWith('/hiring/jobs')) return has(HIRING_FEATURES.jobs);
+  if (path === '/hiring/candidates') return has(HIRING_FEATURES.candidates);
+  if (path === '/hiring/interviews') return has(HIRING_FEATURES.interviews);
+  if (path === '/hiring/offers') return has(HIRING_FEATURES.offers);
+  // Reports: Hiring reports and full access (D2). The mail log: full access. Settings pages: Operations → Settings.
+  if (path === '/hiring/reports') return has(HIRING_FEATURES.reports) && full;
+  if (path === '/hiring/operations/mail-log') return full;
+  if (path === '/hiring/operations') return has(HIRING_FEATURES.settings) || full;
+  if (path.startsWith('/hiring/operations/')) return has(HIRING_FEATURES.settings);
+  return hiringLevelFor('Employee', perms) !== 'none';
+}
 
 /** A Team Lead asks for headcount only for their own team: the departments they head, plus the one they sit in, each
     with its own company. This finds them in the organisation set-up; the first one is their own department when it is set up. */

@@ -13,6 +13,8 @@ import { EXITS, Exit, SOURCES, STAGES, Stage } from '@/lib/hiringTypes';
 import type { ServerJobDetail as JobData } from '@/lib/jobsApi';
 import { EXIT_CODE, EXIT_OF, ROUND_OF, SOURCE_OF, STAGE_CODE, STAGE_OF, ServerApplication, ServerApplicationDetail, candidatesApi, pipelineApi } from '@/lib/candidatesApi';
 import { ServerInterviewDrawer, canScheduleFor } from '@/components/hiring/ServerInterviewForm';
+import { useStageMailPrompt } from '@/components/hiring/StageMailPrompt';
+import type { StageMail } from '@/lib/mailApi';
 import { ServerOfferDrawer } from '@/components/hiring/ServerOfferForm';
 
 /* One job's pipeline from the backend (local development): the board and the list, as in Pipeline.tsx. Every
@@ -21,7 +23,8 @@ import { ServerOfferDrawer } from '@/components/hiring/ServerOfferForm';
    time; its answer replaces the row. Who may move comes from each row's `viewer.canEdit`. "Interview" on a card
    schedules one (Interviews → Add) and reloads that row, whose stage may move forward. "Offer" on a card at the Offer
    stage (Offers → Add) opens the offer form, which first checks for an offer already made and for the pre-offer
-   documents. A move that sends a stage email may leave a draft on the candidate's Emails tab. */
+   documents. A move whose stage email waits for confirmation opens Send / Edit / Skip (several from a bulk move wait in
+   the mail log). */
 
 type Target = Stage | Exit;
 const isExitTarget = (t: Target): t is Exit => (EXITS as readonly string[]).includes(t);
@@ -176,26 +179,33 @@ export function ServerPipeline({
   const advancedCount = ['source', 'tag', 'exp', 'notice', 'applied', 'inStage', 'interview', 'exit'].filter((k) => chips.some((c) => c.key === k)).length;
 
   /** Calls the server for each application in turn; each answer replaces its row. Reports the first refusal. */
+  const mail = useStageMailPrompt();
   const run = async (ids: string[], call: (a: ServerApplication) => Promise<ServerApplicationDetail>, done: (count: number) => string) => {
     if (busy) return;
     setBusy(true);
     let ok = 0;
     let firstError = '';
+    const drafts: StageMail[] = [];
     for (const id of ids) {
       const a = byId(id);
       if (!a) continue;
       try {
-        // The answer is the row plus its stage history.
-        const row: ServerApplication = await call(a);
+        // The answer is the row plus its stage history, and the stage email it made.
+        const d = await call(a);
+        const row: ServerApplication = d;
         onApps((rows) => rows.map((x) => (x.id === row.id ? row : x)));
+        if (d.mail?.status === 'DRAFT') drafts.push(d.mail);
         ok++;
       } catch (e) {
         firstError ||= errorMessage(e);
       }
     }
     setBusy(false);
-    if (!firstError) notify(done(ok));
-    else notify(ids.length === 1 ? firstError : `${ok} of ${ids.length} done. ${firstError}`, 'warn');
+    // One email waiting opens Send / Edit / Skip; several (a bulk move) wait in the mail log.
+    const waiting = drafts.length > 1 ? ` ${drafts.length} emails to candidates are waiting to send: Operations → Mail log.` : '';
+    if (!firstError) notify(done(ok) + waiting);
+    else notify(`${ids.length === 1 ? firstError : `${ok} of ${ids.length} done. ${firstError}`}${waiting}`, 'warn');
+    if (drafts.length === 1) mail.prompt(drafts[0]);
   };
 
   const exitWhy = (to: Exit) => (to === 'Withdrawn' ? 'Withdrawn by candidate' : 'Paused');
@@ -745,6 +755,7 @@ export function ServerPipeline({
       </div>
 
       <RejectDialog open={!!rejecting} count={rejecting?.length ?? 1} onCancel={() => setRejecting(null)} onConfirm={confirmReject} />
+      {mail.dialog}
       <ServerInterviewDrawer
         open={!!interviewFor}
         target={

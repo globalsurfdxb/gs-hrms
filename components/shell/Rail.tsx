@@ -8,7 +8,8 @@ import { useApp } from '@/context/AppContext';
 import { APP_MODULES, HIRING_TABS, RAIL_LABEL, RailModule, inModule, resolveLocation } from '@/lib/nav';
 import { getLaLastRail, laCall, laIcon, useLaChrome } from '@/lib/laStore';
 import { lastModule } from '@/lib/lastModule';
-import { hiringLevel } from '@/lib/hiringAccess';
+import { hiringLevelFor, hiringPageAllowed } from '@/lib/hiringAccess';
+import { usePermissions } from '@/lib/auth';
 import { CheckIcon, ChevronRightIcon, ClockIcon, ExitIcon, FileTextIcon, GearIcon, GridIcon, HomeIcon, InboxIcon, JoinIcon, OpsIcon, PackageIcon, PeopleIcon, ReceiptIcon, RefreshIcon, ReportsIcon } from '@/components/icons';
 
 const MODULE_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -78,6 +79,7 @@ function RailLink({ m, active, onClick }: { m: RailModule; active: boolean; onCl
 export function Rail({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname();
   const { role, nav } = useApp();
+  const perms = usePermissions();
   const modules = nav.modules;
   const activeModule = resolveLocation(pathname).module;
   const la = useLaChrome();
@@ -92,8 +94,9 @@ export function Rail({ open, onClose }: { open: boolean; onClose: () => void }) 
   const laMenu = onAdmin && from.slug === 'leave-attendance' ? getLaLastRail() : [];
   // Hiring Management shows its own menu in the rail (and keeps it on the shared Administration pages).
   const inHiring = activeModule === 'hiring' || (onAdmin && from.slug === 'hiring');
-  const hLevel = hiringLevel(role);
-  const hiringMenu = inHiring && hLevel !== 'none' ? HIRING_TABS.filter((t) => hLevel === 'full' || t.manager) : [];
+  // Connected, each tab follows its permission (as the route guard); in the demo, the role's level.
+  const hLevel = hiringLevelFor(role, perms);
+  const hiringMenu = inHiring && hLevel !== 'none' ? HIRING_TABS.filter((t) => (perms ? hiringPageAllowed(t.href, perms) : hLevel === 'full' || t.manager)) : [];
   const currentModule = onAdmin
     ? (APP_MODULES.find((m) => m.slug === from.slug) ?? APP_MODULES[0])
     : (APP_MODULES.find((m) => m.slug !== 'employee' && inModule(m, pathname)) ?? APP_MODULES[0]);
@@ -185,7 +188,7 @@ export function Rail({ open, onClose }: { open: boolean; onClose: () => void }) 
               <span>Switch module</span>
               <kbd>Esc</kbd>
             </div>
-            {APP_MODULES.filter((m) => m.slug !== 'hiring' || hiringLevel(role) !== 'none').map((m) => {
+            {APP_MODULES.filter((m) => m.slug !== 'hiring' || hLevel !== 'none').map((m) => {
               const Icon = MODULE_ICON[m.slug];
               const current = m.slug === currentModule.slug;
               const tone = MODULE_TONE[m.slug] ?? { bg: '#eef1fa', fg: '#28469a' };

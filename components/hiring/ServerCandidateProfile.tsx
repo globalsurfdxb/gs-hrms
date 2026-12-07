@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, EmptyState, Button } from '@/components/ui/Card';
 import { Avatar } from '@/components/ui/Avatar';
@@ -18,6 +18,7 @@ import { ServerEditCandidateDrawer } from '@/components/hiring/ServerCandidateFo
 import { ServerDocsPanel } from '@/components/hiring/ServerDocsPanel';
 import { ServerCandidateEmails } from '@/components/hiring/ServerCandidateEmails';
 import { type ApplicationDocuments, OFFER_STATUS_OF, type ServerOffer, docsLabel, documentsApi, offersApi } from '@/lib/offersApi';
+import { useStageMailPrompt } from '@/components/hiring/StageMailPrompt';
 import {
   EXIT_CODE,
   EXIT_OF,
@@ -102,7 +103,7 @@ export function ServerCandidateProfile({ id }: { id: string }) {
   const notify = (text: string, tone: 'info' | 'warn' = 'info') => setMsg({ text, tone });
   // The Emails card loads again after an action (a move, rejection or interview can make a stage email, step 8c).
   const [mailTick, setMailTick] = useState(0);
-  const madeDraft = useRef(false);
+  const mail = useStageMailPrompt(() => setMailTick((n) => n + 1));
 
   useEffect(() => {
     let live = true;
@@ -290,10 +291,9 @@ export function ServerCandidateProfile({ id }: { id: string }) {
   const run = async (call: () => Promise<void>, done?: string) => {
     if (busy) return;
     setBusy(true);
-    madeDraft.current = false;
     try {
       await call();
-      if (done) notify(madeDraft.current ? `${done} An email to the candidate is waiting to send — see Emails.` : done);
+      if (done) notify(done);
       setMailTick((n) => n + 1);
     } catch (e) {
       notify(errorMessage(e), 'warn');
@@ -302,7 +302,8 @@ export function ServerCandidateProfile({ id }: { id: string }) {
     }
   };
   const patch = (d: ServerApplicationDetail) => {
-    if (d.mail?.status === 'DRAFT') madeDraft.current = true;
+    // A stage email waiting for confirmation opens Send / Edit / Skip (HIRING_PLAN §3.4).
+    mail.prompt(d.mail);
     setC((p) => (p ? { ...p, applications: p.applications.map((a) => (a.id === d.id ? asCandidateApplication(d) : a)) } : p));
   };
 
@@ -646,6 +647,7 @@ export function ServerCandidateProfile({ id }: { id: string }) {
           setMsg({ text, tone: 'info' });
         }}
       />
+      {mail.dialog}
       <ServerInterviewDrawer
         open={!!scheduleFor}
         target={

@@ -8,15 +8,23 @@ import { ChevronRightIcon, FileTextIcon, FlowIcon, GridIcon, HistoryIcon } from 
 import { Banner } from '@/components/hiring/HiringBits';
 import { errorMessage } from '@/lib/api';
 import { type MailRule, type MailSettings, mailApi } from '@/lib/mailApi';
+import { usePermissions } from '@/lib/auth';
+import { HIRING_FEATURES, hiringLevelFor } from '@/lib/hiringAccess';
+import { can } from '@/lib/access';
 
 /* Operations from the backend (local development): the settings behind candidate email. The tiles' status lines come
-   from the server (templates, stage emails, sender). Offers → View and full hiring access, as the server checks. */
+   from the server (templates, stage emails, sender). The settings tiles need Operations → Settings (Q3) and the mail
+   log full hiring access, as the server checks; a tile the caller cannot open is not shown. */
 
 export function ServerOperationsHub() {
+  const perms = usePermissions() ?? [];
+  const settingsOk = can(perms, HIRING_FEATURES.settings);
+  const full = hiringLevelFor('Employee', perms) === 'full';
   const [counts, setCounts] = useState<{ templates: number; rules: MailRule[]; settings: MailSettings } | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!settingsOk) return;
     let live = true;
     Promise.all([mailApi.templates(), mailApi.rules(), mailApi.settings()])
       .then(([t, rules, settings]) => live && setCounts({ templates: t.templates.length, rules, settings }))
@@ -24,17 +32,18 @@ export function ServerOperationsHub() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [settingsOk]);
 
   const active = counts?.rules.filter((r) => r.mode !== 'OFF' && r.template).length ?? 0;
   const sending = counts?.settings.sending;
-  const tiles = [
+  const all = [
     { href: '/hiring/operations/templates', icon: <FileTextIcon />, tone: 'blue', title: 'Email templates', desc: 'See, edit and add the emails sent to candidates: subject, message, merge fields and attachments.', status: counts ? `${counts.templates} templates` : '…', cta: 'See all templates' },
     { href: '/hiring/operations/offer-letter', icon: <FileTextIcon />, tone: 'green', title: 'Offer letter', desc: 'The offer letter template for each location and company, and the signatory.', status: 'Letter templates and settings', cta: 'Manage the letter' },
     { href: '/hiring/operations/stage-emails', icon: <FlowIcon />, tone: 'purple', title: 'Stage emails', desc: 'Choose which email goes out at each stage, and whether it is sent automatically or you confirm it first.', status: counts ? `${active} of ${counts.rules.length} moments send an email` : '…', cta: 'Set up stage emails' },
     { href: '/hiring/operations/integrations', icon: <GridIcon />, tone: 'teal', title: 'Sender and sending', desc: 'The name and address emails come from, the signature, and whether the server can send email.', status: !sending ? '…' : sending.configured ? `Sending set up · from ${counts?.settings.fromAddress}` : 'Sending not set up on the server', cta: 'Open settings' },
     { href: '/hiring/operations/mail-log', icon: <HistoryIcon />, tone: 'amber', title: 'Mail log', desc: 'Emails waiting for the hiring team (send, edit or skip), and every email sent to candidates.', status: 'Waiting to send and all emails', cta: 'Open the log' },
   ];
+  const tiles = all.filter((t) => (t.href.endsWith('/mail-log') ? full : settingsOk));
 
   return (
     <div className="hm-page">
