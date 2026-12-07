@@ -10,7 +10,7 @@ import type { PersonRef, Ref } from '@/lib/requisitionsApi';
    access — the fields are left out, not empty. Local development only — see API_ENABLED. */
 
 /** EXPIRED (BR-HIR-050): set by the system the day after the expiry date when the candidate has not answered. It is
-    still out with the candidate for HR — record a late answer or withdraw the link — but it cannot be sent again. */
+    still out with the candidate for HR — record a late answer, withdraw the link, or extend it (BR-HIR-052: re-issued with a new date and link); send itself refuses it. */
 export type ServerOfferStatus = 'DRAFT' | 'SENT' | 'EXPIRED' | 'ACCEPTED' | 'DECLINED';
 
 export const OFFER_STATUS_OF: Record<ServerOfferStatus, OfferStatus> = { DRAFT: 'Draft', SENT: 'Sent', EXPIRED: 'Expired', ACCEPTED: 'Accepted', DECLINED: 'Declined' };
@@ -19,7 +19,7 @@ export const OFFER_STATUS_OF: Record<ServerOfferStatus, OfferStatus> = { DRAFT: 
 export const isOut = (s: ServerOfferStatus) => s === 'SENT' || s === 'EXPIRED';
 
 /** The buttons an offer allows, by its status and the caller's Offers → Edit. */
-export type OfferAction = 'PREPARE_LETTER' | 'SEND' | 'WITHDRAW_LINK' | 'RECORD_RESPONSE' | 'WITHDRAW_ACCEPTANCE';
+export type OfferAction = 'PREPARE_LETTER' | 'SEND' | 'WITHDRAW_LINK' | 'RECORD_RESPONSE' | 'WITHDRAW_ACCEPTANCE' | 'EXTEND';
 
 export interface ServerOffer {
   id: string;
@@ -169,6 +169,9 @@ export const offersApi = {
   },
   /** DRAFT → SENT, or send again (a new link; the earlier one stops working). */
   send: (id: string) => api<ServerOfferSent>('POST', `/hiring/offers/${id}/send`),
+  /** BR-HIR-052: a new expiry date for a SENT or EXPIRED offer. Re-issues it: the letter is prepared again with the
+      date, sent with a new link (the earlier one stops working) and the Offer sent email is made again. */
+  extend: (id: string, expiryDate: string) => api<ServerOfferSent>('POST', `/hiring/offers/${id}/extend`, { expiryDate }),
   /** SENT → DRAFT; the candidate's link stops working. */
   withdrawLink: (id: string) => api<ServerOfferDetail>('POST', `/hiring/offers/${id}/withdraw-link`),
   /** HR records the candidate's answer on a SENT offer. Accepting hires; declining withdraws the candidate. */

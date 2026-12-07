@@ -12,6 +12,7 @@ import { can } from '@/lib/access';
 import { usePermissions } from '@/lib/auth';
 import { useOrg } from '@/context/OrgContext';
 import { cleanHtml } from '@/lib/hiringLetters';
+import { addDays, todayISO } from '@/lib/dates';
 import { type MailMessage, type MailStatus, type StageMail, mailApi } from '@/lib/mailApi';
 import { OFFER_STATUS_OF, isOut, type ServerOffer, type ServerOfferDetail, letterSource, offersApi } from '@/lib/offersApi';
 
@@ -56,6 +57,8 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  // BR-HIR-052: the new expiry date while the extend panel is open.
+  const [extendTo, setExtendTo] = useState<string | null>(null);
   const [sent, setSent] = useState<{ linkUrl: string; mail: StageMail | null } | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
 
@@ -144,6 +147,30 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
     }
   };
 
+  // The new date: today or later, after the current expiry date, on or before joining (the server checks the same in
+  // the location's calendar).
+  const extendMin = [todayISO(), addDays(o.expiryDate.slice(0, 10), 1)].sort().at(-1)!;
+  const extendMax = o.joiningDate.slice(0, 10);
+  const extendProblem = !extendTo ? 'Choose the new expiry date.' : extendTo < extendMin ? `Choose ${fmtDate(extendMin)} or later.` : extendTo > extendMax ? 'The offer must expire on or before the joining date.' : '';
+
+  const extend = async () => {
+    if (!extendTo || extendProblem || busy) return;
+    setBusy(true);
+    try {
+      const r = await offersApi.extend(o.id, extendTo);
+      setO(r);
+      onChanged(r);
+      setError('');
+      setExtendTo(null);
+      setSent({ linkUrl: r.linkUrl, mail: r.mail });
+      notify(`${o.code} now expires on ${fmtDate(extendTo)}. The letter was prepared again and sent with a new link.`);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const withdraw = () => {
     if (!window.confirm(`Withdraw ${o.code}? The candidate's link stops working at once and the offer goes back to Draft.`)) return;
     void run(() => offersApi.withdrawLink(o.id), `The link for ${o.code} no longer works. The offer is back to Draft.`).then((ok) => ok && setSent(null));
@@ -180,6 +207,28 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
             </div>
           )}
 
+          {extendTo !== null && (
+            <section className="olm-card" aria-label="Extend the offer">
+              <h4>Extend the offer</h4>
+              <p className="tx-s">
+                The letter is prepared again from the template with the new date and sent with a new link. The candidate&apos;s current link stops working, they download the new letter before answering, and the Offer sent email is made again.
+              </p>
+              <label className="tx-s" style={{ display: 'grid', gap: 4, maxWidth: 220 }}>
+                New expiry date
+                <input type="date" value={extendTo} min={extendMin} max={extendMax} onChange={(e) => setExtendTo(e.target.value)} disabled={busy} />
+              </label>
+              {extendTo && extendProblem && <div className="tx-err">{extendProblem}</div>}
+              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                <Button size="sm" variant="primary" onClick={extend} disabled={busy || !!extendProblem}>
+                  {busy ? 'Extending…' : 'Extend and send'}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setExtendTo(null)} disabled={busy}>
+                  Cancel
+                </Button>
+              </div>
+            </section>
+          )}
+
           {sent && <SentCard key={sent.linkUrl} offer={o} linkUrl={sent.linkUrl} mail={sent.mail} canSendMail={canSendMail} />}
 
           {o.status === 'EXPIRED' && (
@@ -187,7 +236,7 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
               <WarnIcon />
               <div>
                 <b>Expired</b> — the candidate did not answer by {fmtDate(o.expiryDate)}. If they answered by phone or email,
-                record it. Otherwise withdraw the link to take them out of the pipeline. An expired offer cannot be sent again.
+                record it. To give them more time, {allows('EXTEND') ? 'extend the offer: it goes out again with a new date and link' : 'withdraw the link, prepare the letter again and send it (an edited letter is not extended automatically)'}. Otherwise withdraw the link to take them out of the pipeline.
               </div>
             </div>
           )}
@@ -467,6 +516,11 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
         {allows('WITHDRAW_LINK') && (
           <Button variant="ghost" onClick={withdraw} disabled={busy}>
             Withdraw link
+          </Button>
+        )}
+        {allows('EXTEND') && (
+          <Button variant={o.status === 'EXPIRED' ? 'primary' : undefined} onClick={() => setExtendTo(extendTo ?? '')} disabled={busy || editing || extendTo !== null}>
+            Extend expiry
           </Button>
         )}
         {allows('SEND') && (

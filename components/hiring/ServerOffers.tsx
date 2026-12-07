@@ -238,7 +238,7 @@ function OfferList({ loc }: { loc: string }) {
                           {fmtDate(o.expiryDate)}
                           {o.status === 'EXPIRED' && (
                             <div className="tx-s" style={{ color: '#B91C1C' }}>
-                              No answer — record it or withdraw
+                              No answer — extend, record it or withdraw
                             </div>
                           )}
                           {o.status === 'SENT' && (o.expired || left <= 3) && (
