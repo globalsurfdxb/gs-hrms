@@ -10,6 +10,8 @@ import { companyOfOffer, downloadLetterPdf, withSignature } from '@/lib/hiringLe
 import { COMPANIES } from '@/lib/data';
 import { daysBetween, todayISO } from '@/lib/dates';
 import { ENTITY_NAME } from '@/lib/org';
+import { API_ENABLED } from '@/lib/api';
+import { ServerOfferRespond } from '@/components/hiring/ServerOfferRespond';
 
 const long = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const useMounted = () => useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -25,6 +27,10 @@ const Icon = ({ d, extra }: { d: string; extra?: string }) => (
     reads the letter, downloads it, and only then can sign and accept, or decline. */
 export default function OfferRespondPage() {
   const { token } = useParams<{ token: string }>();
+  return API_ENABLED ? <ServerOfferRespond token={token} /> : <LocalOfferRespondPage token={token} />;
+}
+
+function LocalOfferRespondPage({ token }: { token: string }) {
   const s = useHiring();
   const mounted = useMounted();
   const offer = mounted ? offerByToken(s, token) : undefined;
