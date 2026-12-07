@@ -76,18 +76,100 @@ export interface MailMessage {
   updatedAt: string;
 }
 
+export type MailCategory = 'APPLICATION' | 'SCREENING' | 'INTERVIEW' | 'REJECTION' | 'OFFER' | 'DOCUMENTS' | 'ONBOARDING' | 'OTHER';
+
+export const CATEGORY_LABEL: Record<MailCategory, string> = {
+  APPLICATION: 'Application',
+  SCREENING: 'Screening',
+  INTERVIEW: 'Interview',
+  REJECTION: 'Rejection',
+  OFFER: 'Offer',
+  DOCUMENTS: 'Documents',
+  ONBOARDING: 'Onboarding',
+  OTHER: 'Other',
+};
+
+/** The events that can email the candidate (stage emails). */
+export type RuleKey = Exclude<MailTrigger, 'MANUAL'>;
+
 /** An email template (Operations → Email templates). Plain text with {{fields}}. */
 export interface MailTemplate {
   id: string;
+  /** Built in: can be edited and reset, never deleted. */
   builtIn: boolean;
+  /** A built-in someone changed (Reset brings back the default). */
   edited: boolean;
   name: string;
-  category: string;
+  category: MailCategory;
   subject: string;
   body: string;
   /** null = every location. */
   location: { id: string; name: string } | null;
+  /** Labels only — nothing is attached yet. */
   attachments: string[];
+  /** Stage emails that send it (not off). */
+  usedBy: RuleKey[];
+  updatedAt: string | null;
+  updatedBy: { id: string; name: string } | null;
+}
+
+export interface MailTemplateList {
+  templates: MailTemplate[];
+  fields: MailField[];
+  categories: MailCategory[];
+  attachmentOptions: string[];
+}
+
+export interface SaveMailTemplateBody {
+  name: string;
+  category: MailCategory;
+  /** One line. */
+  subject: string;
+  body: string;
+  /** null = every location. */
+  locationId: string | null;
+  attachments: string[];
+  /** On a change: the updatedAt read. */
+  updatedAt?: string;
+}
+
+export interface MailPreview {
+  subject: string;
+  /** The plain-text email, filled with sample values and the signature. */
+  text: string;
+  /** The email's HTML as it would be sent. */
+  html: string;
+  /** Fields the system cannot fill — saving is refused. */
+  unknownFields: string[];
+}
+
+export type RuleMode = 'ASK' | 'AUTO' | 'OFF';
+
+/** A stage email: which template goes out on the event, and how. */
+export interface MailRule {
+  key: RuleKey;
+  label: string;
+  /** e.g. "When an offer is marked as sent". */
+  when: string;
+  mode: RuleMode;
+  template: { id: string; name: string } | null;
+  /** The template needs values this event does not have. */
+  warnings: string[];
+  updatedAt: string | null;
+  updatedBy: { id: string; name: string } | null;
+}
+
+export interface MailSettings {
+  fromName: string;
+  fromAddress: string;
+  /** Plain text, under templated emails. */
+  signature: string;
+  /** false = never saved: these are the defaults. */
+  saved: boolean;
+  updatedAt: string | null;
+  updatedBy: { id: string; name: string } | null;
+  /** Server configuration, not a screen (M4). */
+  sending: { configured: boolean; transport: 'SMTP' | 'NONE'; teamsLinks: boolean };
 }
 
 export interface MailField {
@@ -132,8 +214,24 @@ export const mailApi = {
   forCandidate: async (candidateId: string) => (await api<{ items: MailMessage[] }>('GET', `/hiring/candidates/${candidateId}/emails`)).items,
   /** Email the candidate (Candidates → Edit). The server fills the {{fields}}; queued at once. */
   compose: (candidateId: string, body: ComposeMailBody) => api<MailMessage>('POST', `/hiring/candidates/${candidateId}/emails`, body),
-  /** Full hiring access only (403 otherwise). */
-  templates: () => api<{ templates: MailTemplate[]; fields: MailField[] }>('GET', '/hiring/mail/templates'),
-  /** Full hiring access only (403 otherwise): the signature the compose form puts under a template. */
-  settings: () => api<{ fromName: string; fromAddress: string; signature: string }>('GET', '/hiring/mail/settings'),
+  /* Operations (Offers permission + full hiring access; 403 otherwise). */
+  /** Every template, the merge fields, categories and attachment labels. */
+  templates: () => api<MailTemplateList>('GET', '/hiring/mail/templates'),
+  /** 400 mail_template.unknown_fields (details.fields); 409 mail_template.name_taken. */
+  createTemplate: (body: SaveMailTemplateBody) => api<MailTemplate>('POST', '/hiring/mail/templates', body),
+  /** Same checks; send the updatedAt read. Emails already made keep their text. */
+  updateTemplate: (id: string, body: SaveMailTemplateBody) => api<MailTemplate>('PUT', `/hiring/mail/templates/${id}`, body),
+  /** Offers → Delete. 409 mail_template.built_in / mail_template.in_use. */
+  deleteTemplate: (id: string) => api<void>('DELETE', `/hiring/mail/templates/${id}`),
+  /** A built-in back to its default text. */
+  resetTemplate: (id: string) => api<MailTemplate>('POST', `/hiring/mail/templates/${id}/reset`),
+  /** Unsaved text filled with sample values and the signature. Nothing is saved. */
+  preview: (subject: string, body: string) => api<MailPreview>('POST', '/hiring/mail/templates/preview', { subject, body }),
+  rules: () => api<MailRule[]>('GET', '/hiring/mail/rules'),
+  /** ASK or AUTO needs a template (400 mail_rule.template_required). */
+  setRule: (key: RuleKey, body: { templateId: string | null; mode: RuleMode; updatedAt?: string | null }) => api<MailRule>('PUT', `/hiring/mail/rules/${key}`, body),
+  /** Also the signature the compose form puts under a template. */
+  settings: () => api<MailSettings>('GET', '/hiring/mail/settings'),
+  /** 409 mail_settings.changed; the address must be one the mail account may send from. */
+  saveSettings: (body: { fromName: string; fromAddress: string; signature: string; updatedAt?: string }) => api<MailSettings>('PUT', '/hiring/mail/settings', body),
 };

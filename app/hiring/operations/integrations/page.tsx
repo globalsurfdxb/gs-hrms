@@ -11,10 +11,16 @@ import { Badge } from '@/components/ui/Badge';
 import { Banner, Fg, TEXTAREA_STYLE, fmtDateTime, useActor } from '@/components/hiring/HiringBits';
 import { EMAIL_RE } from '@/lib/options';
 import { connectOutlook, connectTeams, disconnectOutlook, disconnectTeams, saveSettings, useHiringMail } from '@/lib/hiringMail';
+import { API_ENABLED } from '@/lib/api';
+import { ServerMailSettings } from '@/components/hiring/ServerMailSettings';
+
+export default function IntegrationsPage() {
+  return API_ENABLED ? <ServerMailSettings /> : <LocalIntegrationsPage />;
+}
 
 /** Outlook and Teams connections, and who the emails come from. The connections are recorded here but are not live
     until the server side (Microsoft sign-in and Graph) exists; the page says so. */
-export default function IntegrationsPage() {
+function LocalIntegrationsPage() {
   const mail = useHiringMail();
   const actor = useActor();
   const s = mail.settings;
