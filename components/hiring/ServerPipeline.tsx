@@ -21,7 +21,7 @@ import { ServerOfferDrawer } from '@/components/hiring/ServerOfferForm';
    time; its answer replaces the row. Who may move comes from each row's `viewer.canEdit`. "Interview" on a card
    schedules one (Interviews → Add) and reloads that row, whose stage may move forward. "Offer" on a card at the Offer
    stage (Offers → Add) opens the offer form, which first checks for an offer already made and for the pre-offer
-   documents. Stage emails are connected in a later step. */
+   documents. A move that sends a stage email may leave a draft on the candidate's Emails tab. */
 
 type Target = Stage | Exit;
 const isExitTarget = (t: Target): t is Exit => (EXITS as readonly string[]).includes(t);

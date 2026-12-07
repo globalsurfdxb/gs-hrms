@@ -22,6 +22,12 @@ import {
   saveTemplate,
   useHiringMail,
 } from '@/lib/hiringMail';
+import { API_ENABLED } from '@/lib/api';
+import { ServerMailTemplates } from '@/components/hiring/ServerMailTemplates';
+
+export default function TemplatesPage() {
+  return API_ENABLED ? <ServerMailTemplates /> : <LocalTemplatesPage />;
+}
 
 const LOCATIONS = [
   { id: 'Both', label: 'Both locations' },
@@ -40,7 +46,7 @@ interface Draft {
 }
 const blank = (): Draft => ({ name: '', category: 'Other', subject: '', body: '', location: 'Both', attachments: [] });
 
-export default function TemplatesPage() {
+function LocalTemplatesPage() {
   const mail = useHiringMail();
   const actor = useActor();
   const [q, setQ] = useState('');

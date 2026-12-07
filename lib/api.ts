@@ -35,8 +35,9 @@ async function send(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: s
     res = await fetch(`/api${path}${qs ? `?${qs}` : ''}`, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      // A FormData body (a file upload) goes as multipart: the browser sets the Content-Type with its boundary.
+      headers: body === undefined || body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'network.unreachable', 'The HRMS server cannot be reached. Check your connection and try again.');

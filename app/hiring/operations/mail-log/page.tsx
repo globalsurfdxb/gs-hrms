@@ -10,9 +10,15 @@ import { ArrowLeftIcon, HistoryIcon, SearchIcon } from '@/components/icons';
 import { fmtDateTime } from '@/components/hiring/HiringBits';
 import { MailMessage, useHiringMail } from '@/lib/hiringMail';
 import { candById, useHiring } from '@/lib/hiringStore';
+import { API_ENABLED } from '@/lib/api';
+import { ServerMailLog } from '@/components/hiring/ServerMailLog';
+
+export default function MailLogPage() {
+  return API_ENABLED ? <ServerMailLog /> : <LocalMailLogPage />;
+}
 
 /** Every email the module has "sent". In sandbox mode this is the only place they exist. */
-export default function MailLogPage() {
+function LocalMailLogPage() {
   const mail = useHiringMail();
   const s = useHiring();
   const [q, setQ] = useState('');

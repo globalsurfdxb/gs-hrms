@@ -20,8 +20,7 @@ import { EMPLOYMENT, amount } from '@/lib/requisitionsApi';
 
 /* One job from the backend (local development). Status buttons come from `viewer.actions` and the recruiter button
    from `viewer.canChangeRecruiter` (BR-HIR-021), so the screen does not repeat the rules. The Pipeline tab needs
-   Candidates → View; Add candidate needs Candidates → Add and an open job. The History tab lists the job's own changes.
-   Interviews and offers connect in later steps. */
+   Candidates → View; Add candidate needs Candidates → Add and an open job. The History tab lists the job's own changes. */
 
 const Read = ({ l, children }: { l: string; children: React.ReactNode }) => (
   <div className="tx-read">

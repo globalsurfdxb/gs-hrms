@@ -9,6 +9,13 @@ import { COMPANIES } from '@/lib/data';
 import { daysBetween, todayISO } from '@/lib/dates';
 import { daysSince, useHiring } from '@/lib/hiringStore';
 import { Job } from '@/lib/hiringTypes';
+import { API_ENABLED } from '@/lib/api';
+import { PublicUnavailable } from '@/components/hiring/PublicUnavailable';
+
+/** Demo only: the backend has no public careers pages. */
+export default function CareersJobPage() {
+  return API_ENABLED ? <PublicUnavailable title="Careers" /> : <LocalCareersJobPage />;
+}
 
 const placeOf = (j: Job) => (j.location === 'Kochi' ? 'Kochi, India' : 'Dubai, United Arab Emirates');
 const shortPlace = (j: Job) => (j.location === 'Kochi' ? 'Kochi, India' : 'Dubai, UAE');
@@ -23,7 +30,7 @@ const Icon = ({ d, extra }: { d: string; extra?: string }) => (
   </svg>
 );
 
-export default function CareersJobPage() {
+function LocalCareersJobPage() {
   return (
     <Suspense fallback={null}>
       <CareersJob />

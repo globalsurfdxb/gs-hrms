@@ -6,6 +6,12 @@ import { Card, CardHeader } from '@/components/ui/Card';
 import { ArrowLeftIcon } from '@/components/icons';
 import { useActor } from '@/components/hiring/HiringBits';
 import { RULE_HELP, RuleMode, RuleKey, setRule, useHiringMail } from '@/lib/hiringMail';
+import { API_ENABLED } from '@/lib/api';
+import { ServerStageEmails } from '@/components/hiring/ServerStageEmails';
+
+export default function StageEmailsPage() {
+  return API_ENABLED ? <ServerStageEmails /> : <LocalStageEmailsPage />;
+}
 
 const MODES: { id: RuleMode; label: string }[] = [
   { id: 'ask', label: 'Ask me first (Send / Edit / Skip)' },
@@ -14,7 +20,7 @@ const MODES: { id: RuleMode; label: string }[] = [
 ];
 
 /** Which email goes out at each stage, and how. The pipeline reads these rules every time a candidate moves. */
-export default function StageEmailsPage() {
+function LocalStageEmailsPage() {
   const mail = useHiringMail();
   const actor = useActor();
 

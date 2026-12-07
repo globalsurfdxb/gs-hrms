@@ -6,9 +6,15 @@ import { Card } from '@/components/ui/Card';
 import { ChevronRightIcon, FileTextIcon, FlowIcon, GridIcon, HistoryIcon } from '@/components/icons';
 import { useHiringMail } from '@/lib/hiringMail';
 import { useLetterState } from '@/lib/hiringLetters';
+import { API_ENABLED } from '@/lib/api';
+import { ServerOperationsHub } from '@/components/hiring/ServerOperationsHub';
+
+export default function HiringOperationsPage() {
+  return API_ENABLED ? <ServerOperationsHub /> : <LocalHiringOperationsPage />;
+}
 
 /** Operations: the settings behind candidate email and the Microsoft connections. HR and administrators only. */
-export default function HiringOperationsPage() {
+function LocalHiringOperationsPage() {
   const mail = useHiringMail();
   const letters = useLetterState();
   const active = mail.rules.filter((r) => r.mode !== 'off' && r.templateId);
