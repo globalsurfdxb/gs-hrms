@@ -150,6 +150,31 @@ export interface ServerCandidateDetail extends Omit<ServerCandidate, 'applicatio
   viewer: { canEdit: boolean; canAddApplication: boolean; canSeeSalary: boolean };
 }
 
+/** BR-HIR-047: correcting a candidate. Send the updatedAt you read; left out = unchanged, null clears an optional field.
+    Location, currency, consent, tags and notes are not changed here. */
+export interface UpdateCandidateBody {
+  updatedAt: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  currentCity?: string | null;
+  currentCompany?: string | null;
+  currentTitle?: string | null;
+  experienceYears?: number;
+  noticeDays?: number;
+  /** Needs salary access. */
+  currentSalary?: string | null;
+  expectedSalary?: string | null;
+  visaStatus?: string | null;
+  source?: ServerSource;
+  /** Required with EMPLOYEE_REFERRAL. */
+  referrerId?: string | null;
+  /** Required with AGENCY. */
+  agency?: string | null;
+  cvName?: string | null;
+  links?: string | null;
+}
+
 /** Someone already on file with the same email or phone, among the candidates the caller may see. */
 export interface DuplicateCandidate {
   id: string;
@@ -263,6 +288,9 @@ export const candidatesApi = {
   create: (body: CreateCandidateBody) => api<ServerCandidateDetail>('POST', '/hiring/candidates', body),
   /** Add someone already on file to an OPEN job. */
   apply: (candidateId: string, jobId: string) => api<ServerApplicationDetail>('POST', `/hiring/candidates/${candidateId}/applications`, { jobId }),
+  /** Correct a candidate (BR-HIR-047, Candidates → Edit). 409 candidate.duplicate / candidate.changed; 403
+      candidate.salary_not_allowed for salary without salary access. */
+  update: (id: string, body: UpdateCandidateBody) => api<ServerCandidateDetail>('PATCH', `/hiring/candidates/${id}`, body),
   /** Replaces the whole list (at most 20). */
   setTags: (id: string, tags: string[]) => api<ServerCandidateDetail>('PUT', `/hiring/candidates/${id}/tags`, { tags }),
 };

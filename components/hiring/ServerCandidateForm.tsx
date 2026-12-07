@@ -13,7 +13,7 @@ import { SOURCES, Source } from '@/lib/hiringTypes';
 import { EMAIL_RE } from '@/lib/options';
 import { AMOUNT_RE } from '@/lib/requisitionsApi';
 import { type PickPerson, type ServerJob, jobsApi } from '@/lib/jobsApi';
-import { CreateCandidateBody, DuplicateCandidate, SOURCE_CODE, candidatesApi } from '@/lib/candidatesApi';
+import { CreateCandidateBody, DuplicateCandidate, SOURCE_CODE, SOURCE_OF, type ServerCandidateDetail, type UpdateCandidateBody, candidatesApi } from '@/lib/candidatesApi';
 
 /* Add a candidate, from the backend (local development). The same form as CandidateForm in HiringForms.tsx. From a
    job page the job is fixed; from the Candidates page an open job is chosen, or — with full hiring access — none, and
@@ -370,6 +370,267 @@ function CandidateForm({ preset, applied, onClose, onDone }: { preset?: ServerJo
           <label className="hm-check">
             <input type="checkbox" checked={v.consent} onChange={(e) => set('consent', e.target.checked)} /> The candidate has consented to Global Surf IT storing and processing their data for recruitment. The date is recorded.
           </label>
+        </Fg>
+      </div>
+    </Drawer>
+  );
+}
+
+/* ---------------------------------------------------------------------- correct a candidate */
+
+/** BR-HIR-047: correct a candidate's details (Candidates → Edit, viewer.canEdit). The adding rules apply again; the
+    location, currency, consent, tags and notes are not changed here. Only what changed is sent, with the updatedAt
+    read (409 candidate.changed). An emptied optional field is cleared (null). Salary only with salary access. */
+export function ServerEditCandidateDrawer({ candidate, onClose, onDone }: { candidate: ServerCandidateDetail | null; onClose: () => void; onDone: (c: ServerCandidateDetail, text: string) => void }) {
+  return candidate ? <EditCandidateForm key={candidate.updatedAt} c={candidate} onClose={onClose} onDone={onDone} /> : null;
+}
+
+type TextField = 'currentCity' | 'currentCompany' | 'currentTitle' | 'visaStatus' | 'cvName' | 'links';
+
+function EditCandidateForm({ c, onClose, onDone }: { c: ServerCandidateDetail; onClose: () => void; onDone: (c: ServerCandidateDetail, text: string) => void }) {
+  const was = {
+    name: c.name,
+    email: c.email,
+    phone: c.phone,
+    currentCity: c.currentCity ?? '',
+    currentCompany: c.currentCompany ?? '',
+    currentTitle: c.currentTitle ?? '',
+    experienceYears: String(c.experienceYears),
+    noticeDays: String(c.noticeDays),
+    currentSalary: c.currentSalary?.amount ?? '',
+    expectedSalary: c.expectedSalary?.amount ?? '',
+    visaStatus: c.visaStatus ?? '',
+    source: SOURCE_OF[c.source],
+    referrerId: c.referrer?.id ?? '',
+    agency: c.agency ?? '',
+    cvName: c.cvName ?? '',
+    links: c.links ?? '',
+  };
+  const [v, setV] = useState(was);
+  const [attempted, setAttempted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [serverError, setServerError] = useState('');
+  const [people, setPeople] = useState<PickPerson[] | null>(null);
+  const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => setV((p) => ({ ...p, [k]: val }));
+  const seesPay = c.viewer.canSeeSalary;
+  const india = c.location.id === 'Kochi';
+  const cur = c.currentSalary?.currency ?? c.expectedSalary?.currency ?? (india ? 'INR' : 'AED');
+
+  // The referrer list, once a referral is chosen (also when the candidate already is one).
+  const needPeople = v.source === 'Employee Referral';
+  useEffect(() => {
+    if (!needPeople || people !== null) return;
+    let live = true;
+    jobsApi
+      .people()
+      .then((p) => live && setPeople(p))
+      .catch(() => live && setPeople([]));
+    return () => {
+      live = false;
+    };
+  }, [needPeople, people]);
+
+  // Someone else already on file with a changed email or phone.
+  const email = v.email.trim();
+  const phone = v.phone.trim();
+  const emailChanged = email.toLowerCase() !== was.email.toLowerCase();
+  const phoneChanged = phone !== was.phone;
+  const dupKey = `${emailChanged && EMAIL_RE.test(email) ? email.toLowerCase() : ''}|${phoneChanged && phone.replace(/\D/g, '').length >= 7 ? phone : ''}`;
+  const [found, setFound] = useState<{ key: string; list: DuplicateCandidate[] }>({ key: '', list: [] });
+  useEffect(() => {
+    if (dupKey === '|') return;
+    const [e, p] = dupKey.split('|');
+    let live = true;
+    const t = setTimeout(() => {
+      candidatesApi
+        .duplicates(e, p)
+        .then((list) => live && setFound({ key: dupKey, list: list.filter((x) => x.id !== c.id) }))
+        .catch(() => live && setFound({ key: dupKey, list: [] }));
+    }, 350);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [dupKey, c.id]);
+  const dups = dupKey !== '|' && found.key === dupKey ? found.list : [];
+
+  const errors: Record<string, string> = {};
+  if (v.name.trim().length < 2) errors.name = 'Name is required.';
+  if (!email) errors.email = 'Email is required.';
+  else if (!EMAIL_RE.test(email)) errors.email = 'That does not look like an email address.';
+  if (!phone) errors.phone = 'Phone number is required.';
+  else if (phone.replace(/\D/g, '').length < 7) errors.phone = 'Enter a valid phone number.';
+  if (!YEARS_RE.test(v.experienceYears.trim()) || Number(v.experienceYears) > 60) errors.experienceYears = 'Enter total experience in years (up to 60, one decimal).';
+  if (!(/^\d{1,3}$/.test(v.noticeDays.trim()) && Number(v.noticeDays) <= 365)) errors.noticeDays = 'Enter whole days, up to 365.';
+  if (seesPay && v.currentSalary.trim() && !AMOUNT_RE.test(v.currentSalary.trim())) errors.currentSalary = 'Enter an amount, such as 9000.';
+  if (seesPay && v.expectedSalary.trim() && !AMOUNT_RE.test(v.expectedSalary.trim())) errors.expectedSalary = 'Enter an amount, such as 11000.';
+  if (v.source === 'Employee Referral' && !v.referrerId) errors.referrerId = 'Choose the referring employee.';
+  if (v.source === 'Agency' && !v.agency.trim()) errors.agency = 'Enter the agency name.';
+  const shown = (k: string) => (attempted ? errors[k] : undefined);
+
+  // Only what changed; an emptied optional field is cleared with null.
+  const body: UpdateCandidateBody = { updatedAt: c.updatedAt };
+  const text = (k: TextField) => {
+    if (v[k].trim() !== was[k]) body[k] = v[k].trim() || null;
+  };
+  if (v.name.trim() !== was.name) body.name = v.name.trim();
+  if (emailChanged) body.email = email;
+  if (phoneChanged) body.phone = phone;
+  text('currentCity');
+  text('currentCompany');
+  text('currentTitle');
+  if (!india) text('visaStatus');
+  text('cvName');
+  text('links');
+  if (Number(v.experienceYears) !== c.experienceYears) body.experienceYears = Number(v.experienceYears);
+  if (Number(v.noticeDays) !== c.noticeDays) body.noticeDays = Number(v.noticeDays);
+  if (seesPay && v.currentSalary.trim() !== was.currentSalary) body.currentSalary = v.currentSalary.trim() || null;
+  if (seesPay && v.expectedSalary.trim() !== was.expectedSalary) body.expectedSalary = v.expectedSalary.trim() || null;
+  if (v.source !== was.source) body.source = SOURCE_CODE[v.source];
+  if (v.source === 'Employee Referral' && (v.source !== was.source || v.referrerId !== was.referrerId)) body.referrerId = v.referrerId;
+  if (v.source === 'Agency' && (v.source !== was.source || v.agency.trim() !== was.agency)) body.agency = v.agency.trim();
+  const changed = Object.keys(body).length > 1;
+
+  const save = async () => {
+    setAttempted(true);
+    setServerError('');
+    if (Object.keys(errors).length || dups.length || busy) return;
+    if (!changed) return onClose();
+    setBusy(true);
+    try {
+      const saved = await candidatesApi.update(c.id, body);
+      onDone(
+        saved,
+        emailChanged
+          ? `${saved.name}’s details were saved. Emails not yet sent go to the new address — except an offer email with a private link, which is skipped: send the offer again.`
+          : `${saved.name}’s details were saved.`,
+      );
+    } catch (e) {
+      setServerError(errorMessage(e));
+      if (e instanceof ApiError && e.code === 'candidate.duplicate' && e.details?.candidateId) {
+        const key = dupKey;
+        candidatesApi
+          .duplicates(email, phone)
+          .then((list) => setFound({ key, list: list.filter((x) => x.id !== c.id) }))
+          .catch(() => undefined);
+      }
+      setBusy(false);
+    }
+  };
+
+  const referrers = (people ?? []).map((p) => ({ value: p.id, label: p.name, meta: [p.employeeCode, p.designation].filter(Boolean).join(' · ') }));
+  if (c.referrer && !referrers.some((r) => r.value === c.referrer!.id)) referrers.unshift({ value: c.referrer.id, label: c.referrer.name, meta: c.referrer.employeeCode });
+
+  return (
+    <Drawer
+      open
+      onClose={onClose}
+      title={`Edit ${c.name}`}
+      description="Correct the details. Location, consent, tags and notes are not changed here."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={save} disabled={busy || dups.length > 0}>
+            {busy ? 'Saving…' : 'Save changes'}
+          </Button>
+        </>
+      }
+    >
+      {serverError && (
+        <div className="tx-err" style={{ marginBottom: 12 }}>
+          {serverError}
+        </div>
+      )}
+      {dups.length > 0 && (
+        <div className="hm-dup" role="alert">
+          <b>Another candidate already has this email or phone</b>
+          {dups.map((d) => (
+            <div key={d.id} className="hm-dup-row">
+              <div>
+                <div className="nm">{d.name}</div>
+                <div className="sb">
+                  {d.email} · {d.phone}
+                </div>
+              </div>
+              <div className="hm-dup-act">
+                <Link href={`/hiring/candidates/${d.id}`} className="btn sm ghost">
+                  Open profile
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="form-grid hm-form">
+        <Fg label="Full name" required error={shown('name')}>
+          <input value={v.name} maxLength={120} onChange={(e) => set('name', e.target.value)} />
+        </Fg>
+        <Fg label="Email" required error={shown('email')} hint={emailChanged ? 'Emails not yet sent will go to the new address.' : undefined}>
+          <input type="email" value={v.email} maxLength={254} onChange={(e) => set('email', e.target.value)} />
+        </Fg>
+        <Fg label="Phone" required error={shown('phone')} hint="Include the country code.">
+          <input type="tel" value={v.phone} maxLength={30} onChange={(e) => set('phone', e.target.value)} />
+        </Fg>
+        <Fg label="Current city">
+          <input value={v.currentCity} maxLength={120} onChange={(e) => set('currentCity', e.target.value)} />
+        </Fg>
+        <Fg label="Current company">
+          <input value={v.currentCompany} maxLength={120} onChange={(e) => set('currentCompany', e.target.value)} />
+        </Fg>
+        <Fg label="Current title">
+          <input value={v.currentTitle} maxLength={120} onChange={(e) => set('currentTitle', e.target.value)} />
+        </Fg>
+        <Fg label="Total experience (years)" required error={shown('experienceYears')}>
+          <input type="number" min={0} max={60} step="0.5" value={v.experienceYears} onChange={(e) => set('experienceYears', e.target.value)} />
+        </Fg>
+        <Fg label="Notice period (days)" required error={shown('noticeDays')}>
+          <input type="number" min={0} max={365} value={v.noticeDays} onChange={(e) => set('noticeDays', e.target.value)} />
+        </Fg>
+        {seesPay && (
+          <>
+            <Fg label={`Current salary (${cur} ${payUnit(cur)})`} error={shown('currentSalary')}>
+              <input inputMode="decimal" value={v.currentSalary} onChange={(e) => set('currentSalary', e.target.value)} />
+            </Fg>
+            <Fg label={`Expected salary (${cur} ${payUnit(cur)})`} error={shown('expectedSalary')}>
+              <input inputMode="decimal" value={v.expectedSalary} onChange={(e) => set('expectedSalary', e.target.value)} />
+            </Fg>
+          </>
+        )}
+        {!india && (
+          <Fg label="Visa / work-permit status">
+            <select value={v.visaStatus} onChange={(e) => set('visaStatus', e.target.value)}>
+              <option value="">Not specified</option>
+              {!!was.visaStatus && !VISAS.includes(was.visaStatus) && <option>{was.visaStatus}</option>}
+              {VISAS.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </Fg>
+        )}
+        <Fg label="Source" required>
+          <select value={v.source} onChange={(e) => set('source', e.target.value as Source)}>
+            {SOURCES.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        </Fg>
+        {v.source === 'Employee Referral' && (
+          <Fg label="Referred by" required error={shown('referrerId')}>
+            <SearchSelect options={referrers} value={v.referrerId} onChange={(x) => set('referrerId', x)} placeholder={people === null ? 'Loading…' : 'Search employee…'} emptyText="Nobody found" />
+          </Fg>
+        )}
+        {v.source === 'Agency' && (
+          <Fg label="Agency name" required error={shown('agency')}>
+            <input value={v.agency} maxLength={120} onChange={(e) => set('agency', e.target.value)} />
+          </Fg>
+        )}
+        <Fg label="CV file name" hint="Only the file name is kept for now.">
+          <input value={v.cvName} maxLength={255} onChange={(e) => set('cvName', e.target.value)} />
+        </Fg>
+        <Fg label="LinkedIn / portfolio">
+          <input value={v.links} maxLength={500} onChange={(e) => set('links', e.target.value)} placeholder="linkedin.com/in/…" />
         </Fg>
       </div>
     </Drawer>

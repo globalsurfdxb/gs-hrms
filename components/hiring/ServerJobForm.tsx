@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useOrg } from '@/context/OrgContext';
 import { errorMessage } from '@/lib/api';
 import { addDays, todayISO } from '@/lib/dates';
-import { PickPerson, RecruiterPool, ServerJob, ServerJobDetail, jobsApi } from '@/lib/jobsApi';
+import { PickPerson, RecruiterPool, ServerJob, ServerJobDetail, type UpdateJobBody, jobsApi } from '@/lib/jobsApi';
 import { ServerRequisition } from '@/lib/requisitionsApi';
 import { Drawer } from '@/components/ui/Drawer';
 import { Button } from '@/components/ui/Card';
@@ -13,8 +13,8 @@ import { SearchSelect } from '@/components/ui/SearchSelect';
 import { XIcon } from '@/components/icons';
 import { Fg, TEXTAREA_STYLE } from '@/components/hiring/HiringBits';
 
-/* Job drawers against the backend (local development): "Create job" from an approved requisition and "Choose /
-   Change recruiter". People to pick come from GET /hiring/people and the Talent Acquisition team from
+/* Job drawers against the backend (local development): "Create job" from an approved requisition, "Edit job"
+   (BR-HIR-048) and "Choose / Change recruiter". People to pick come from GET /hiring/people and the Talent Acquisition team from
    GET /hiring/recruiters (BR-HIR-021); the server repeats every check and its message is shown when it refuses. */
 
 const option = (p: PickPerson) => ({ value: p.id, label: p.name, meta: [p.employeeCode, p.designation].filter(Boolean).join(' · ') });
@@ -221,6 +221,153 @@ function JobForm({ requisition: r, onClose, onDone }: { requisition: ServerRequi
           </label>
           <label className="hm-check">
             <input type="checkbox" checked={v.publish} onChange={(e) => set('publish', e.target.checked)} /> Open for applications now
+          </label>
+        </div>
+      </div>
+    </Drawer>
+  );
+}
+
+/* ---------------------------------------------------------------------- edit job */
+
+/** BR-HIR-048: change a job's details while it is a draft, open or on hold. Title, company, department, location,
+    positions, budget and hiring manager stay with the requisition; the recruiter and the status have their own
+    buttons. Only the fields that changed are sent, with the updatedAt read (409 job.changed when someone else saved
+    first). The designation is fixed once someone was hired on the job. */
+export function ServerEditJobDrawer({ job, onClose, onDone }: { job: ServerJobDetail | null; onClose: () => void; onDone: (j: ServerJobDetail) => void }) {
+  return job ? <EditJobForm key={job.updatedAt} job={job} onClose={onClose} onDone={onDone} /> : null;
+}
+
+function EditJobForm({ job, onClose, onDone }: { job: ServerJobDetail; onClose: () => void; onDone: (j: ServerJobDetail) => void }) {
+  const { designations } = useOrg();
+  const people = usePeople();
+  const desigs = designations.filter((d) => d.departmentId === job.department.id);
+  const [v, setV] = useState({
+    designationId: job.designation?.id ?? '',
+    description: job.description,
+    skills: job.skills.join(', '),
+    expMin: String(job.expMin),
+    expMax: String(job.expMax),
+    qualifications: job.qualifications,
+    panelIds: job.panel.map((p) => p.id),
+    referralEligible: job.referralEligible,
+    closingDate: job.closingDate,
+  });
+  const [attempted, setAttempted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => setV((p) => ({ ...p, [k]: val }));
+
+  const locked = job.filled > 0;
+  const today = todayISO();
+  const expMin = Number(v.expMin);
+  const expMax = Number(v.expMax);
+  const skills = [...new Set(v.skills.split(',').map((s) => s.trim()).filter(Boolean))];
+
+  const errors: Record<string, string> = {};
+  if (!v.description.trim()) errors.description = 'Add a job description.';
+  if (!skills.length) errors.skills = 'List at least one key skill.';
+  else if (skills.length > 30 || skills.some((s) => s.length > 60)) errors.skills = 'Up to 30 skills of 60 characters each.';
+  if (!Number.isInteger(expMin) || expMin < 0 || expMin > 50 || v.expMin.trim() === '') errors.expMin = 'Enter the minimum years (0–50).';
+  if (!Number.isInteger(expMax) || expMax > 50 || v.expMax.trim() === '' || expMax < expMin) errors.expMax = 'Maximum is below the minimum.';
+  if (!v.panelIds.length) errors.panelIds = 'Add at least one interviewer.';
+  else if (v.panelIds.length > 20) errors.panelIds = 'Up to 20 interviewers.';
+  if (!v.closingDate) errors.closingDate = 'Choose a closing date.';
+  else if (v.closingDate !== job.closingDate && v.closingDate < today) errors.closingDate = 'Choose today or a later date.';
+  const shown = (k: string) => (attempted ? errors[k] : undefined);
+
+  // Only what changed goes to the server (left out = unchanged).
+  const sameSet = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+  const body: UpdateJobBody = { updatedAt: job.updatedAt };
+  if (v.designationId && v.designationId !== (job.designation?.id ?? '')) body.designationId = v.designationId;
+  if (v.description.trim() !== job.description) body.description = v.description.trim();
+  if (skills.join('\n') !== job.skills.join('\n')) body.skills = skills;
+  if (expMin !== job.expMin) body.expMin = expMin;
+  if (expMax !== job.expMax) body.expMax = expMax;
+  if (v.qualifications.trim() !== job.qualifications) body.qualifications = v.qualifications.trim();
+  if (!sameSet(v.panelIds, job.panel.map((p) => p.id))) body.panelIds = v.panelIds;
+  if (v.referralEligible !== job.referralEligible) body.referralEligible = v.referralEligible;
+  if (v.closingDate !== job.closingDate) body.closingDate = v.closingDate;
+  const changed = Object.keys(body).length > 1;
+  const passed = job.closingDate < today && v.closingDate === job.closingDate;
+
+  const submit = async () => {
+    setAttempted(true);
+    if (Object.keys(errors).length || busy) return;
+    if (!changed) return onClose();
+    setBusy(true);
+    setError('');
+    try {
+      onDone(await jobsApi.update(job.id, body));
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Drawer
+      open
+      onClose={onClose}
+      title={`Edit ${job.code}`}
+      description={`${job.title} · ${job.department.name} · title, positions, budget and hiring manager come from ${job.requisition.code}`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={busy} onClick={submit}>
+            {busy ? 'Saving…' : 'Save changes'}
+          </Button>
+        </>
+      }
+    >
+      {error && (
+        <div className="tx-err" style={{ marginBottom: 12 }}>
+          {error}
+        </div>
+      )}
+      <div className="form-grid hm-form">
+        <Fg label="Designation" hint={locked ? 'Fixed: someone was already hired on this job.' : 'Used to prefill onboarding for the hire.'} full>
+          <select value={v.designationId} disabled={locked} onChange={(e) => set('designationId', e.target.value)}>
+            {!v.designationId && <option value="">From the requisition</option>}
+            {job.designation && !desigs.some((d) => d.id === job.designation!.id) && <option value={job.designation.id}>{job.designation.name}</option>}
+            {desigs.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.title}
+              </option>
+            ))}
+          </select>
+        </Fg>
+        <Fg label="Job description" required error={shown('description')} full hint="One responsibility per line.">
+          <textarea rows={6} maxLength={5000} value={v.description} onChange={(e) => set('description', e.target.value)} style={TEXTAREA_STYLE} />
+        </Fg>
+        <Fg label="Key skills" required error={shown('skills')} hint="Separate with commas." full>
+          <input value={v.skills} onChange={(e) => set('skills', e.target.value)} placeholder="Cisco, Fortinet, SD-WAN" />
+        </Fg>
+        <Fg label="Experience from (years)" required error={shown('expMin')}>
+          <input type="number" min={0} max={50} value={v.expMin} onChange={(e) => set('expMin', e.target.value)} />
+        </Fg>
+        <Fg label="Experience to (years)" required error={shown('expMax')}>
+          <input type="number" min={0} max={50} value={v.expMax} onChange={(e) => set('expMax', e.target.value)} />
+        </Fg>
+        <Fg label="Qualifications" full>
+          <input value={v.qualifications} maxLength={500} onChange={(e) => set('qualifications', e.target.value)} placeholder="e.g. CCNA or higher" />
+        </Fg>
+        <Fg label="Interview panel" required error={shown('panelIds')} hint="Interviews already scheduled keep their panel." full>
+          <ServerPanelPicker people={people} value={v.panelIds} onChange={(x) => set('panelIds', x)} known={job.panel} />
+        </Fg>
+        <Fg
+          label="Closing date"
+          required
+          error={shown('closingDate')}
+          hint={passed ? 'This date has passed: choose a new one before opening or resuming the job.' : 'The job closes by itself the day after this date.'}
+        >
+          <DateField value={v.closingDate} min={today} onChange={(e) => set('closingDate', e.target.value)} />
+        </Fg>
+        <div className="fg hm-checks">
+          <label className="hm-check">
+            <input type="checkbox" checked={v.referralEligible} onChange={(e) => set('referralEligible', e.target.checked)} /> Open to employee referrals
           </label>
         </div>
       </div>

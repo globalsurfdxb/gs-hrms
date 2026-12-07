@@ -14,6 +14,7 @@ import { type ServerJob, jobsApi } from '@/lib/jobsApi';
 import { MODE_OF, type ServerInterview, interviewsApi } from '@/lib/interviewsApi';
 import { ServerInterviewDrawer, canScheduleFor } from '@/components/hiring/ServerInterviewForm';
 import { ServerOfferDrawer } from '@/components/hiring/ServerOfferForm';
+import { ServerEditCandidateDrawer } from '@/components/hiring/ServerCandidateForm';
 import { ServerDocsPanel } from '@/components/hiring/ServerDocsPanel';
 import { type ApplicationDocuments, OFFER_STATUS_OF, type ServerOffer, docsLabel, documentsApi, offersApi } from '@/lib/offersApi';
 import {
@@ -91,6 +92,7 @@ export function ServerCandidateProfile({ id }: { id: string }) {
   const [offers, setOffers] = useState<Record<string, ServerOffer | null>>({});
   const [docs, setDocs] = useState<Record<string, ApplicationDocuments>>({});
   const [offerFor, setOfferFor] = useState<CandidateApp | null>(null);
+  const [editingDetails, setEditingDetails] = useState(false);
   const [note, setNote] = useState('');
   const [tag, setTag] = useState('');
   const [applyJob, setApplyJob] = useState('');
@@ -343,6 +345,13 @@ export function ServerCandidateProfile({ id }: { id: string }) {
           </>
         }
         meta={[c.currentTitle || 'No current title', c.currentCompany, c.currentCity, c.email, c.phone].filter(Boolean)}
+        actions={
+          canEdit ? (
+            <Button onClick={() => setEditingDetails(true)} title="Correct the name, contact details, experience, salary or source">
+              Edit details
+            </Button>
+          ) : undefined
+        }
         stats={[
           { label: 'Experience', value: `${c.experienceYears} yrs`, hint: `Notice ${c.noticeDays} days` },
           { label: 'Applications', value: apps.length, hint: apps.length === 1 ? '1 job' : `${apps.length} jobs` },
@@ -608,6 +617,15 @@ export function ServerCandidateProfile({ id }: { id: string }) {
         </div>
       </Card>
 
+      <ServerEditCandidateDrawer
+        candidate={editingDetails ? c : null}
+        onClose={() => setEditingDetails(false)}
+        onDone={(saved, text) => {
+          setEditingDetails(false);
+          setC(saved);
+          setMsg({ text, tone: 'info' });
+        }}
+      />
       <ServerInterviewDrawer
         open={!!scheduleFor}
         target={
