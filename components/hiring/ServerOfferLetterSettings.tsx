@@ -16,14 +16,14 @@ import { type LetterLocation, type LetterOverview, type LetterPreview, type Lett
 /* Operations → Offer letter, from the backend (local development). One template per location, or per company where the
    location keeps letters per company (BR-HIR-029): upload a .docx / HTML / text file, edit the HTML, go back to the
    built-in letter; every change is a version. The server sanitises and converts, and fills the preview with sample
-   values. The location's letter settings (per company, signatory, legal entity, footer) sit beside it. Offers → Edit
-   and full hiring access to change anything, as the server checks. Letters already prepared keep their text. */
+   values. The location's letter settings (per company, signatory, legal entity, footer) sit beside it. Operations →
+   Settings → Edit to change anything (Q3), as the server checks. Letters already prepared keep their text. */
 
 const FIELD = /\{\{\s*([\w.]+)\s*\}\}/g;
 
 export function ServerOfferLetterSettings() {
   const perms = usePermissions() ?? [];
-  const canEdit = can(perms, 'hiring:recruiting:offers', 'edit');
+  const canEdit = can(perms, 'hiring:operations:settings', 'edit');
   const fileRef = useRef<HTMLInputElement>(null);
   const [ov, setOv] = useState<LetterOverview | null>(null);
   const [loadError, setLoadError] = useState('');

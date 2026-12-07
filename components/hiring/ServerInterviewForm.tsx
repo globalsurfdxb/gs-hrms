@@ -14,6 +14,7 @@ import { addDays, todayISO } from '@/lib/dates';
 import { type PickPerson, jobsApi } from '@/lib/jobsApi';
 import type { PersonRef } from '@/lib/requisitionsApi';
 import { ROUND_OF, STAGE_OF, type ServerRound, type ServerStage, candidatesApi } from '@/lib/candidatesApi';
+import { useStageMailPrompt } from '@/components/hiring/StageMailPrompt';
 import { MODE_OF, type ServerInterview, type ServerMode, interviewsApi } from '@/lib/interviewsApi';
 
 /* Schedule or reschedule an interview against the backend (local development), as InterviewDrawer in
@@ -56,7 +57,25 @@ const targetOf = (i: ServerInterview): InterviewTarget => ({
 });
 
 export function ServerInterviewDrawer({ open, target, interview, onClose, onDone }: { open: boolean; target?: InterviewTarget; interview?: ServerInterview; onClose: () => void; onDone: (i: ServerInterview, rescheduled: boolean) => void }) {
-  return open ? <InterviewForm key={interview?.id ?? target?.applicationId ?? 'new'} target={interview ? targetOf(interview) : target} interview={interview} onClose={onClose} onDone={onDone} /> : null;
+  // The invitation email waiting to be confirmed opens after the drawer closes (HIRING_PLAN §3.4).
+  const mail = useStageMailPrompt();
+  return (
+    <>
+      {open && (
+        <InterviewForm
+          key={interview?.id ?? target?.applicationId ?? 'new'}
+          target={interview ? targetOf(interview) : target}
+          interview={interview}
+          onClose={onClose}
+          onDone={(i, rescheduled) => {
+            onDone(i, rescheduled);
+            mail.prompt(i.mail);
+          }}
+        />
+      )}
+      {mail.dialog}
+    </>
+  );
 }
 
 function InterviewForm({ target, interview, onClose, onDone }: { target?: InterviewTarget; interview?: ServerInterview; onClose: () => void; onDone: (i: ServerInterview, rescheduled: boolean) => void }) {

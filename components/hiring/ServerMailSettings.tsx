@@ -13,13 +13,13 @@ import { EMAIL_RE } from '@/lib/options';
 import { type MailSettings, mailApi } from '@/lib/mailApi';
 
 /* Operations → Sender and sending, from the backend (local development): GET/PUT /hiring/mail/settings. The name and
-   address hiring emails come from and the signature under templated emails (Offers → Edit to change). Whether a mail
+   address hiring emails come from and the signature under templated emails (Operations → Settings → Edit to change, Q3). Whether a mail
    account is set up is server configuration (M4: Outlook / Microsoft Graph comes later), shown here read-only — there
    is nothing to connect from the browser. Replaces the demo's "Outlook and Teams" page when the API is on. */
 
 export function ServerMailSettings() {
   const perms = usePermissions() ?? [];
-  const canEdit = can(perms, 'hiring:recruiting:offers', 'edit');
+  const canEdit = can(perms, 'hiring:operations:settings', 'edit');
   const [s, setS] = useState<MailSettings | null>(null);
   const [v, setV] = useState({ fromName: '', fromAddress: '', signature: '' });
   const [loadError, setLoadError] = useState('');
