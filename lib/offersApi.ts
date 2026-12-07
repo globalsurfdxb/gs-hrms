@@ -9,9 +9,14 @@ import type { PersonRef, Ref } from '@/lib/requisitionsApi';
    jobs (BR-HIR-022); another one is "not found". Salary (total, lines, the letter, the PDF) only comes with salary
    access — the fields are left out, not empty. Local development only — see API_ENABLED. */
 
-export type ServerOfferStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'DECLINED';
+/** EXPIRED (BR-HIR-050): set by the system the day after the expiry date when the candidate has not answered. It is
+    still out with the candidate for HR — record a late answer or withdraw the link — but it cannot be sent again. */
+export type ServerOfferStatus = 'DRAFT' | 'SENT' | 'EXPIRED' | 'ACCEPTED' | 'DECLINED';
 
-export const OFFER_STATUS_OF: Record<ServerOfferStatus, OfferStatus> = { DRAFT: 'Draft', SENT: 'Sent', ACCEPTED: 'Accepted', DECLINED: 'Declined' };
+export const OFFER_STATUS_OF: Record<ServerOfferStatus, OfferStatus> = { DRAFT: 'Draft', SENT: 'Sent', EXPIRED: 'Expired', ACCEPTED: 'Accepted', DECLINED: 'Declined' };
+
+/** SENT or EXPIRED: the offer is out with the candidate (blocks taking them out of the pipeline). */
+export const isOut = (s: ServerOfferStatus) => s === 'SENT' || s === 'EXPIRED';
 
 /** The buttons an offer allows, by its status and the caller's Offers → Edit. */
 export type OfferAction = 'PREPARE_LETTER' | 'SEND' | 'WITHDRAW_LINK' | 'RECORD_RESPONSE' | 'WITHDRAW_ACCEPTANCE';
@@ -103,6 +108,8 @@ export interface OfferSummary {
   total: number;
   /** Awaiting reply. */
   sent: number;
+  /** Expired with no answer, still to be closed by HR (record a late answer or withdraw the link). */
+  expired: number;
   accepted: number;
   /** Accepted, no employee yet. */
   acceptedNotOnboarded: number;

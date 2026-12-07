@@ -117,7 +117,11 @@ export const jobsApi = {
   /** 404 when it does not exist or is not yours to see. */
   get: (id: string) => api<ServerJobDetail>('GET', `/hiring/jobs/${id}`),
   create: (requisitionId: string, body: CreateJobBody) => api<ServerJobDetail>('POST', `/hiring/requisitions/${requisitionId}/job`, body),
+  /** Open / resume / reopen need a closing date of today or later in the job's location (409 job.closing_date_passed,
+      BR-HIR-051) — the system closes a job the day after it. */
   act: (id: string, action: JobAction) => api<ServerJobDetail>('POST', `/hiring/jobs/${id}/${action}`),
+  /** Reopen a closed job, optionally with a new closing date (YYYY-MM-DD). */
+  reopen: (id: string, closingDate?: string) => api<ServerJobDetail>('POST', `/hiring/jobs/${id}/reopen`, closingDate ? { closingDate } : {}),
   setRecruiter: (id: string, recruiterId: string) => api<ServerJobDetail>('PUT', `/hiring/jobs/${id}/recruiter`, { recruiterId }),
   recruiters: () => api<RecruiterPool>('GET', '/hiring/recruiters'),
   people: () => api<PickPerson[]>('GET', '/hiring/people'),

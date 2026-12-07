@@ -12,7 +12,7 @@ import { can } from '@/lib/access';
 import { usePermissions } from '@/lib/auth';
 import { cleanHtml } from '@/lib/hiringLetters';
 import { type MailMessage, type MailStatus, type StageMail, mailApi } from '@/lib/mailApi';
-import { OFFER_STATUS_OF, type ServerOffer, type ServerOfferDetail, letterSource, offersApi } from '@/lib/offersApi';
+import { OFFER_STATUS_OF, isOut, type ServerOffer, type ServerOfferDetail, letterSource, offersApi } from '@/lib/offersApi';
 
 /* One offer's letter from the backend (local development), in the same workspace as OfferLetterDrawer.tsx: the letter
    on the right as pages, and on the left the offer, the letter, the candidate's link and the activity. The server
@@ -171,6 +171,16 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
 
           {sent && <SentCard key={sent.linkUrl} offer={o} linkUrl={sent.linkUrl} mail={sent.mail} canSendMail={canSendMail} />}
 
+          {o.status === 'EXPIRED' && (
+            <div className="note-box hm-warn" role="status">
+              <WarnIcon />
+              <div>
+                <b>Expired</b> — the candidate did not answer by {fmtDate(o.expiryDate)}. If they answered by phone or email,
+                record it. Otherwise withdraw the link to take them out of the pipeline. An expired offer cannot be sent again.
+              </div>
+            </div>
+          )}
+
           <section className="olm-card">
             <h4>Offer</h4>
             <dl className="olm-dl">
@@ -224,7 +234,7 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
                 <dt>Valid until</dt>
                 <dd>
                   {fmtDate(o.expiryDate)}
-                  {o.expired && o.status === 'SENT' && <small style={{ color: '#B91C1C' }}> · past expiry</small>}
+                  {o.expired && isOut(o.status) && <small style={{ color: '#B91C1C' }}> · {o.status === 'EXPIRED' ? 'expired' : 'past expiry'}</small>}
                 </dd>
               </div>
             </dl>
@@ -283,11 +293,11 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
                     </dd>
                   </div>
                 )}
-                {o.status === 'SENT' && (
+                {isOut(o.status) && (
                   <>
                     <div>
                       <dt>Link</dt>
-                      <dd>{o.link.active ? `Works until ${fmtDate(o.expiryDate)}` : 'Withdrawn'}</dd>
+                      <dd>{!o.link.active ? 'Withdrawn' : o.status === 'EXPIRED' ? 'Shows the candidate it has expired' : `Works until ${fmtDate(o.expiryDate)}`}</dd>
                     </div>
                     <div>
                       <dt>Opened</dt>
