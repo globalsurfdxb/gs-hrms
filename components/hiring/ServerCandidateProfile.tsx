@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, EmptyState, Button } from '@/components/ui/Card';
 import { Avatar } from '@/components/ui/Avatar';
@@ -16,6 +16,7 @@ import { ServerInterviewDrawer, canScheduleFor } from '@/components/hiring/Serve
 import { ServerOfferDrawer } from '@/components/hiring/ServerOfferForm';
 import { ServerEditCandidateDrawer } from '@/components/hiring/ServerCandidateForm';
 import { ServerDocsPanel } from '@/components/hiring/ServerDocsPanel';
+import { ServerCandidateEmails } from '@/components/hiring/ServerCandidateEmails';
 import { type ApplicationDocuments, OFFER_STATUS_OF, type ServerOffer, docsLabel, documentsApi, offersApi } from '@/lib/offersApi';
 import {
   EXIT_CODE,
@@ -41,8 +42,9 @@ import {
    Candidates → Add. Scheduled interviews come from /hiring/interviews (Interviews → View); "Schedule interview" needs
    Interviews → Add. With Offers → View each application shows its offer, and from HR interview on its pre-offer
    documents (request, ask again, skip the check, reopen — as the server's viewer allows); "Create offer" (Offers →
-   Add) opens once the documents are cleared. Emails and the employee link stay hidden until those parts are
-   connected. */
+   Add) opens once the documents are cleared. The Emails card (ServerCandidateEmails) lists the candidate's emails,
+   with send / edit / skip for those waiting and "Write email" (Candidates → Edit); it loads again after each action.
+   The employee link stays hidden until onboarding is connected. */
 
 type CandidateApp = ServerCandidateDetail['applications'][number];
 
@@ -98,6 +100,9 @@ export function ServerCandidateProfile({ id }: { id: string }) {
   const [applyJob, setApplyJob] = useState('');
   const [busy, setBusy] = useState(false);
   const notify = (text: string, tone: 'info' | 'warn' = 'info') => setMsg({ text, tone });
+  // The Emails card loads again after an action (a move, rejection or interview can make a stage email, step 8c).
+  const [mailTick, setMailTick] = useState(0);
+  const madeDraft = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -285,16 +290,21 @@ export function ServerCandidateProfile({ id }: { id: string }) {
   const run = async (call: () => Promise<void>, done?: string) => {
     if (busy) return;
     setBusy(true);
+    madeDraft.current = false;
     try {
       await call();
-      if (done) notify(done);
+      if (done) notify(madeDraft.current ? `${done} An email to the candidate is waiting to send — see Emails.` : done);
+      setMailTick((n) => n + 1);
     } catch (e) {
       notify(errorMessage(e), 'warn');
     } finally {
       setBusy(false);
     }
   };
-  const patch = (d: ServerApplicationDetail) => setC((p) => (p ? { ...p, applications: p.applications.map((a) => (a.id === d.id ? asCandidateApplication(d) : a)) } : p));
+  const patch = (d: ServerApplicationDetail) => {
+    if (d.mail?.status === 'DRAFT') madeDraft.current = true;
+    setC((p) => (p ? { ...p, applications: p.applications.map((a) => (a.id === d.id ? asCandidateApplication(d) : a)) } : p));
+  };
 
   const move = (a: CandidateApp, to: Target) => {
     if (to === '__reopen') return run(async () => patch(await pipelineApi.reopen(a.id)), 'Candidate reopened.');
@@ -567,6 +577,16 @@ export function ServerCandidateProfile({ id }: { id: string }) {
             .map((a) => (
               <ServerDocsPanel key={a.id} docs={docs[a.id]} candidateName={c.name} jobTitle={a.job.title} onChange={(d) => setDocs((p) => ({ ...p, [a.id]: d }))} notify={notify} />
             ))}
+
+          {seesCandidates && (
+            <ServerCandidateEmails
+              candidate={c}
+              applications={apps.map((a) => ({ id: a.id, job: { title: a.job.title } }))}
+              canEdit={canEdit}
+              refresh={mailTick}
+              notify={notify}
+            />
+          )}
 
           <Card>
             <CardHeader title="Notes" />
