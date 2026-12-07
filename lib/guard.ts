@@ -18,6 +18,8 @@ export function routeAllowed(role: Role, pathname: string, me: { id: string; emp
 
   // Self-service pages every signed-in person can open.
   if (['/dashboard', '/profile', '/expense/new', '/expense/claims'].includes(path) || path.startsWith('/modules/')) return true;
+  // A candidate I interview (/my/interviews/<id>) follows My Interviews; the server checks the panel (BR-HIR-049).
+  if (/^\/my\/interviews\/[^/]+$/.test(path)) return nav.shows('/my/interviews');
   if (path.startsWith('/my/')) return nav.shows(path);
 
   // Hiring Management: HR and administrators run it; a Team Lead works with their own requisitions and jobs.
