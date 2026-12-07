@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardHeader, EmptyState } from '@/components/ui/Card';
 import { StatStrip } from '@/components/ui/StatStrip';
@@ -13,8 +14,8 @@ import { type MyInterview, myHiringApi } from '@/lib/myHiringApi';
 
 /* My Interviews from the backend (local development), as app/my/interviews/page.tsx: the interviews the signed-in person
    is on the panel for, whatever their role (GET /api/me/interviews). The server splits upcoming (scheduled and not yet
-   over) from past and closed. Opening the candidate's profile from here needs the panelist's read-only view, which the
-   backend does not have yet, so the names are not links. */
+   over) from past and closed. A candidate's name opens their read-only profile (/my/interviews/<candidateId>,
+   BR-HIR-049). */
 
 /** Today at the interview's location (its own calendar). */
 const todayAt = (timezone: string) => new Date().toLocaleDateString('en-CA', { timeZone: timezone });
@@ -60,8 +61,10 @@ export function ServerMyInterviews() {
           {list.map((i) => (
             <tr key={i.id}>
               <td>
-                <div style={{ fontWeight: 600 }}>{i.candidateName}</div>
-                <div className="tx-s faint">{i.jobTitle}</div>
+                <Link href={`/my/interviews/${i.candidateId}`} className="hm-link">
+                  <div style={{ fontWeight: 600 }}>{i.candidateName}</div>
+                  <div className="tx-s faint">{i.jobTitle}</div>
+                </Link>
               </td>
               <td>
                 {ROUND_OF[i.round]}
@@ -95,7 +98,7 @@ export function ServerMyInterviews() {
 
   return (
     <div className="hm-page">
-      <PageHeader eyebrow="My Space" title="My Interviews" description="Interviews you are on the panel for." />
+      <PageHeader eyebrow="My Space" title="My Interviews" description="Interviews you are on the panel for. Open a candidate to see their profile." />
       {loadError && (
         <Banner tone="warn">
           Your interviews could not be loaded: {loadError}{' '}

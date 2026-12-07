@@ -1,15 +1,17 @@
 import { api } from '@/lib/api';
-import type { ServerRound } from '@/lib/candidatesApi';
+import type { ServerExit, ServerRound, ServerStage } from '@/lib/candidatesApi';
 import type { ServerInterviewStatus, ServerMode } from '@/lib/interviewsApi';
 import type { PersonRef, Ref } from '@/lib/requisitionsApi';
 
-/* My Space hiring pages from the backend (/api/me/interviews, /api/me/referrals). Any signed-in employee, always about
+/* My Space hiring pages from the backend (/api/me/interviews, /api/me/referrals, /api/me/candidates/:id). Any signed-in employee, always about
    the caller: the interviews they are on the panel for and the people they referred. No candidate contact details,
    salary or stage history. Local development only — see API_ENABLED. */
 
 /** An interview I am on the panel for. date and time are the job location's local day and time. */
 export interface MyInterview {
   id: string;
+  /** Opens the read-only profile (GET /me/candidates/:id). */
+  candidateId: string;
   candidateName: string;
   jobTitle: string;
   /** `id` is the location id, e.g. Dubai. */
@@ -53,8 +55,54 @@ export interface MyReferrals {
   hired: number;
 }
 
+/** BR-HIR-049: a candidate I interview, read-only. No email, phone, salary, source, notes or stage history. */
+export interface PanelCandidate {
+  id: string;
+  name: string;
+  /** The hiring location they are considered for. */
+  location: Ref;
+  currentTitle: string;
+  currentCompany: string;
+  currentCity: string;
+  experienceYears: number;
+  noticeDays: number;
+  /** Empty when not recorded. */
+  visaStatus: string;
+  /** File name only for now. */
+  cvName: string | null;
+  /** Empty when none. */
+  links: string;
+  tags: string[];
+  /** Only the applications with an interview I am on, newest first. */
+  applications: {
+    id: string;
+    jobCode: string;
+    jobTitle: string;
+    stage: ServerStage;
+    exit: ServerExit | null;
+    /** YYYY-MM-DD */
+    appliedOn: string;
+    /** Only the interviews I am on, earliest first. */
+    interviews: {
+      id: string;
+      round: ServerRound;
+      mode: ServerMode;
+      status: ServerInterviewStatus;
+      /** Local day and time at the location. */
+      date: string;
+      time: string;
+      timezone: string;
+      startsAt: string;
+      endsAt: string;
+      durationMin: number;
+    }[];
+  }[];
+}
+
 export const myHiringApi = {
   /** Upcoming: scheduled and not yet over, soonest first. Past: completed, cancelled or over, latest first. */
   interviews: () => api<{ upcoming: MyInterview[]; past: MyInterview[] }>('GET', '/me/interviews'),
   referrals: () => api<MyReferrals>('GET', '/me/referrals'),
+  /** 404 unless I am on the panel of one of the candidate's interviews. */
+  candidate: (id: string) => api<PanelCandidate>('GET', `/me/candidates/${id}`),
 };
