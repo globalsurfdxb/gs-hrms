@@ -7,6 +7,13 @@ import { fmtDate } from '@/components/hiring/HiringBits';
 import { COMPANIES } from '@/lib/data';
 import { daysSince, useHiring } from '@/lib/hiringStore';
 import { Job } from '@/lib/hiringTypes';
+import { API_ENABLED } from '@/lib/api';
+import { PublicUnavailable } from '@/components/hiring/PublicUnavailable';
+
+/** Demo only: the backend has no public careers pages. */
+export default function CareersPage() {
+  return API_ENABLED ? <PublicUnavailable title="Careers" /> : <LocalCareersPage />;
+}
 
 const placeOf = (j: Job) => (j.location === 'Kochi' ? 'Kochi, India' : 'Dubai, UAE');
 const companyOf = (j: Job) => COMPANIES.find((c) => c.id === j.companyId)?.name ?? 'Global Surf IT';
@@ -46,7 +53,7 @@ const STEPS = [
 ];
 
 /** Public list of open roles. No sign-in needed. */
-export default function CareersPage() {
+function LocalCareersPage() {
   const s = useHiring();
   const open = useMemo(() => s.jobs.filter(acceptingApplications), [s.jobs]);
   const [q, setQ] = useState('');

@@ -6,6 +6,13 @@ import { CareersFrame } from '@/components/hiring/Careers';
 import { Fg } from '@/components/hiring/HiringBits';
 import { ENTITY_NAME } from '@/lib/org';
 import { DocFile, DocItem, DocRequest, Referral, declineDocs, docRequestByToken, markDocsOpened, referralProblem, saveDocsDraft, submitDocs, useDocRequests } from '@/lib/hiringDocs';
+import { API_ENABLED } from '@/lib/api';
+import { PublicUnavailable } from '@/components/hiring/PublicUnavailable';
+
+/** Demo only: the backend has no documents link yet. */
+export default function DocumentsPage() {
+  return API_ENABLED ? <PublicUnavailable title="Your documents" /> : <LocalDocumentsPage />;
+}
 
 const useMounted = () => useSyncExternalStore(() => () => {}, () => true, () => false);
 const long = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -14,7 +21,7 @@ const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} M
 
 /** The candidate's page, reached from the emailed link. No sign-in: the link itself is the key. They confirm they want to
     proceed, send the documents HR asked for, and give a background-verification referral. */
-export default function DocumentsPage() {
+function LocalDocumentsPage() {
   const { token } = useParams<{ token: string }>();
   const mounted = useMounted();
   const list = useDocRequests();
