@@ -83,6 +83,22 @@ export interface CreateJobBody {
   publish: boolean;
 }
 
+/** BR-HIR-048: what can change after creation. Send the updatedAt you read (409 job.changed); left out = unchanged. */
+export interface UpdateJobBody {
+  updatedAt: string;
+  designationId?: string;
+  description?: string;
+  skills?: string[];
+  expMin?: number;
+  expMax?: number;
+  qualifications?: string;
+  /** The whole panel. */
+  panelIds?: string[];
+  referralEligible?: boolean;
+  /** YYYY-MM-DD */
+  closingDate?: string;
+}
+
 export const JOB_STATUS: Record<ServerJobStatus, JobStatus> = { DRAFT: 'Draft', OPEN: 'Open', ON_HOLD: 'On Hold', CLOSED: 'Closed', FILLED: 'Filled' };
 
 export const JOB_ACTION_LABEL: Record<JobAction, string> = {
@@ -122,6 +138,9 @@ export const jobsApi = {
   act: (id: string, action: JobAction) => api<ServerJobDetail>('POST', `/hiring/jobs/${id}/${action}`),
   /** Reopen a closed job, optionally with a new closing date (YYYY-MM-DD). */
   reopen: (id: string, closingDate?: string) => api<ServerJobDetail>('POST', `/hiring/jobs/${id}/reopen`, closingDate ? { closingDate } : {}),
+  /** Change the details (BR-HIR-048): DRAFT / OPEN / ON_HOLD only, Jobs → Edit and full hiring access. 409 job.not_editable /
+      job.designation_locked / job.changed. */
+  update: (id: string, body: UpdateJobBody) => api<ServerJobDetail>('PATCH', `/hiring/jobs/${id}`, body),
   setRecruiter: (id: string, recruiterId: string) => api<ServerJobDetail>('PUT', `/hiring/jobs/${id}/recruiter`, { recruiterId }),
   recruiters: () => api<RecruiterPool>('GET', '/hiring/recruiters'),
   people: () => api<PickPerson[]>('GET', '/hiring/people'),

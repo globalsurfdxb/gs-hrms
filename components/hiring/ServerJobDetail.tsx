@@ -7,7 +7,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DateField } from '@/components/ui/DateField';
 import { ArrowLeftIcon, HistoryIcon, JoinIcon, PlusIcon, WarnIcon } from '@/components/icons';
 import { Banner, Hero, JobBadge, fmtDate, payUnit } from '@/components/hiring/HiringBits';
-import { ServerRecruiterDrawer } from '@/components/hiring/ServerJobForm';
+import { ServerEditJobDrawer, ServerRecruiterDrawer } from '@/components/hiring/ServerJobForm';
 import { ServerPipeline } from '@/components/hiring/ServerPipeline';
 import { ServerCandidateDrawer } from '@/components/hiring/ServerCandidateForm';
 import { ApiError, errorMessage } from '@/lib/api';
@@ -53,6 +53,7 @@ export function ServerJobDetail({ id }: { id: string }) {
   const [tab, setTab] = useState<'pipeline' | 'details' | 'history'>('pipeline');
   const [changing, setChanging] = useState(false);
   const [reopening, setReopening] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
   const [apps, setApps] = useState<ServerApplication[] | null>(null);
@@ -61,6 +62,8 @@ export function ServerJobDetail({ id }: { id: string }) {
   const perms = usePermissions() ?? [];
   const seesCandidates = can(perms, 'hiring:recruiting:candidates');
   const canAdd = can(perms, 'hiring:recruiting:candidates', 'add');
+  // BR-HIR-048: Jobs → Edit and full hiring access (Jobs → View and Requisitions → View), as the server checks.
+  const canEditJob = can(perms, 'hiring:recruiting:jobs', 'edit') && can(perms, 'hiring:recruiting:jobs') && can(perms, 'hiring:requisitions:requisitions');
   const notify = useCallback((text: string, tone: 'info' | 'warn' = 'info') => setMsg({ text, tone }), []);
 
   useEffect(() => {
@@ -152,6 +155,11 @@ export function ServerJobDetail({ id }: { id: string }) {
                 {JOB_ACTION_LABEL[a]}
               </Button>
             ))}
+            {canEditJob && ['DRAFT', 'OPEN', 'ON_HOLD'].includes(job.status) && (
+              <Button disabled={busy} onClick={() => setEditing(true)}>
+                Edit job
+              </Button>
+            )}
             {job.viewer.canChangeRecruiter && (
               <Button variant={awaiting ? 'primary' : undefined} onClick={() => setChanging(true)}>
                 {awaiting ? 'Choose recruiter' : 'Change recruiter'}
@@ -286,6 +294,15 @@ export function ServerJobDetail({ id }: { id: string }) {
         </div>
       )}
 
+      <ServerEditJobDrawer
+        job={editing ? job : null}
+        onClose={() => setEditing(false)}
+        onDone={(j) => {
+          setEditing(false);
+          setJob(j);
+          setMsg({ text: `${j.code} saved. ${j.history.at(-1)?.text ?? ''}`.trim(), tone: 'info' });
+        }}
+      />
       {reopening && (
         <ReopenDialog
           job={job}
