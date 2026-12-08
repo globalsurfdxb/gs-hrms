@@ -12,6 +12,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { CheckIcon, ClockIcon, JoinIcon, SearchIcon, ShieldIcon, XIcon } from '@/components/icons';
 import { STEPS, initialsOf } from '@/components/onboarding/WizardFields';
 import { OnboardingStatusBadge, ServerOnboardingWizard } from '@/components/onboarding/ServerOnboardingWizard';
+import { ReviewDrawer } from '@/components/onboarding/ServerOnboardingReview';
 import { useOrg } from '@/context/OrgContext';
 import { ApiError, errorMessage } from '@/lib/api';
 import { can } from '@/lib/access';
@@ -23,8 +24,10 @@ import { type OnboardingRow, type OnboardingStatus, type OnboardingSummary, type
    come from the server for every location (Onboarding → View). /onboarding?case=<id> opens a case in the wizard;
    /onboarding?hire=<offerId> (Start onboarding on an accepted offer) starts one prefilled from the offer, or opens the
    one already open for it. Starting from an offer needs Offers → View and full hiring access, so the accepted offers
-   card shows only to those who may. The joiner's own joining form and document files are not served by the backend
-   yet, so they are not offered here. */
+   card shows only to those who may. A case awaiting approval is reviewed in a drawer (Review & approve: approve, or
+   send back with a note) by someone with Onboarding → Edit other than its submitter; any case that cannot be changed
+   opens read-only with its history (View). The joiner's own joining form and document files are not served by the
+   backend yet, so they are not offered here. */
 
 const FEATURE = 'employee:ops:onboarding';
 const PAGE_SIZE = 50;
@@ -130,6 +133,7 @@ function OnboardingList() {
   const [note, setNote] = useState('');
   const [newOpen, setNewOpen] = useState(false);
   const [discarding, setDiscarding] = useState<OnboardingRow | null>(null);
+  const [reviewing, setReviewing] = useState<OnboardingRow | null>(null);
   const today = todayISO();
 
   // Search as you type, once the typing stops.
@@ -360,15 +364,26 @@ function OnboardingList() {
                       </div>
                     )}
                     <OnboardingStatusBadge status={r.status} />
-                    {r.status === 'PENDING_APPROVAL' && (
-                      <span className="faint" style={{ fontSize: 12 }}>
-                        Waiting for approval
-                      </span>
-                    )}
-                    {open && canEdit && (
+                    {r.status === 'PENDING_APPROVAL' &&
+                      (canEdit ? (
+                        <Button size="sm" variant="primary" title="Look over this joiner and approve the onboarding, or send it back" onClick={() => setReviewing(r)}>
+                          Review &amp; approve
+                        </Button>
+                      ) : (
+                        <span className="faint" style={{ fontSize: 12 }}>
+                          Waiting for approval
+                        </span>
+                      ))}
+                    {open && canEdit ? (
                       <Button size="sm" variant="primary" onClick={() => router.push(`/onboarding?case=${r.id}`)}>
                         {r.status === 'SENT_BACK' ? 'Correct' : 'Continue'}
                       </Button>
+                    ) : (
+                      !(r.status === 'PENDING_APPROVAL' && canEdit) && (
+                        <Link href={`/onboarding?case=${r.id}`} className="btn sm ghost">
+                          View
+                        </Link>
+                      )
                     )}
                     {mayDiscard(r) && (
                       <Button size="sm" variant="ghost" onClick={() => setDiscarding(r)}>
@@ -400,6 +415,17 @@ function OnboardingList() {
         )}
       </Card>
 
+      {reviewing && (
+        <ReviewDrawer
+          id={reviewing.id}
+          onClose={() => setReviewing(null)}
+          onDone={(_c, message) => {
+            setReviewing(null);
+            setNote(message);
+            setReload((n) => n + 1);
+          }}
+        />
+      )}
       {newOpen && <NewOnboarding locations={locations} onClose={() => setNewOpen(false)} onStarted={(id) => router.push(`/onboarding?case=${id}`)} />}
       <ConfirmDialog
         open={!!discarding}

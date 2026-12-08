@@ -4,8 +4,9 @@ import { ApiError, api } from '@/lib/api';
    location). A case holds the wizard's answers by step as a draft; saves are lenient and every rule is checked at
    submit (400 onboarding.incomplete with the problems placed on wizard steps). Secrets (passport, Emirates ID,
    Aadhaar, PAN, account number, UAN, document details) come back masked: a secret left out of a save keeps its value.
-   Identity and bank need Identity & bank (null without View), salary needs Salary. Local development only — see
-   API_ENABLED. */
+   Identity and bank need Identity & bank (null without View), salary needs Salary. A submitted case is approved or
+   sent back by someone else with Onboarding → Edit (BR-ONB-014: not who submitted it; approving, also not anyone who
+   saved it). Local development only — see API_ENABLED. */
 
 export type OnboardingStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'SENT_BACK' | 'APPROVED' | 'DISCARDED';
 
@@ -190,6 +191,15 @@ export interface Documents {
   reminderTo: string[];
 }
 
+/** One entry of a case's history. Every save is one `saved` entry (note: "Steps: personal, employment · Step 2 of 10"). */
+export interface OnboardingEvent {
+  id: string;
+  at: string;
+  by: string;
+  action: string;
+  note: string | null;
+}
+
 export interface OnboardingViewer {
   editIdentityBank: boolean;
   editSalary: boolean;
@@ -224,7 +234,8 @@ export interface OnboardingCase extends OnboardingRow {
   salary: Salary | null;
   documents: Documents;
   assets: { flags: string[] };
-  history: { id: string; at: string; by: string; action: string; note: string | null }[];
+  /** Oldest first. `action`: started, saved, submitted, resubmitted, approved, sent_back, discarded. */
+  history: OnboardingEvent[];
   viewer: OnboardingViewer;
   createdAt: string;
 }
@@ -286,6 +297,12 @@ export const onboardingApi = {
   submit: (id: string, updatedAt: string) => api<OnboardingCase>('POST', `/onboarding/${id}/submit`, { updatedAt }),
   /** A sent-back case, corrected: replaces the employee's record and sends it for approval again. */
   resubmit: (id: string, updatedAt: string) => api<OnboardingCase>('POST', `/onboarding/${id}/resubmit`, { updatedAt }),
+  /** PENDING_APPROVAL → APPROVED: the employee becomes Active with the requested role (viewer.approve). 403
+      onboarding.own_submission / own_changes / privileged_role, role.assign_exceeds_own; 409 changed / not_pending. */
+  approve: (id: string, updatedAt: string, note?: string) => api<OnboardingCase>('POST', `/onboarding/${id}/approve`, { updatedAt, ...(note ? { note } : {}) }),
+  /** PENDING_APPROVAL → SENT_BACK with a note (required, up to 500 characters; viewer.decide). The employee stays
+      Onboarding until the corrected case is approved. */
+  sendBack: (id: string, updatedAt: string, note: string) => api<OnboardingCase>('POST', `/onboarding/${id}/send-back`, { updatedAt, note }),
   /** A DRAFT only; the case stays in the history with its answers wiped. */
   discard: (id: string, updatedAt: string) => api<void>('DELETE', `/onboarding/${id}`, undefined, { updatedAt }),
 };

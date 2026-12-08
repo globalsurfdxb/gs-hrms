@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, Button } from '@/components/ui/Card';
+import { Card, CardHeader, Button } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -32,8 +32,10 @@ import {
   anyFilled,
   initialsOf,
 } from '@/components/onboarding/WizardFields';
+import { HistoryDrawer, OnboardingHistory, ReviewDrawer } from '@/components/onboarding/ServerOnboardingReview';
 import { useOrg } from '@/context/OrgContext';
 import { ApiError, errorMessage } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { type ServerEmployee, employeesApi } from '@/lib/employeesApi';
 import { type ApiRole, rolesApi } from '@/lib/rolesApi';
 import { EMERGENCY_GROUPS } from '@/lib/profilesApi';
@@ -69,6 +71,8 @@ import {
    typed again. Identity and bank need Identity & bank (View to see them masked, Edit to change them); salary needs
    Salary. The statutory salary figures come from the server's preview. "Create employee" (a DRAFT, Onboarding → Add)
    or "Send for approval again" (SENT_BACK) is checked on the server: the problems it finds come back on their steps.
+   A case that cannot be changed (awaiting approval, approved, discarded) opens as a summary with its history; one
+   awaiting approval is reviewed there (ServerOnboardingReview) by someone who may decide.
    Document files, photos and the visa stage tracker are not stored by the backend yet, so they are not shown. */
 
 export function OnboardingStatusBadge({ status }: { status: OnboardingStatus }) {
@@ -78,7 +82,8 @@ export function OnboardingStatusBadge({ status }: { status: OnboardingStatus }) 
 
 /** Loads the case, then shows it in the wizard (a fresh wizard when the case is replaced: reload, new location). */
 export function ServerOnboardingWizard({ id }: { id: string }) {
-  const [loaded, setLoaded] = useState<{ c: OnboardingCase; n: number } | null>(null);
+  // `notice`: a decision just made here. The case stays on its summary page to say so, also when it can now be edited.
+  const [loaded, setLoaded] = useState<{ c: OnboardingCase; n: number; notice?: string } | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
@@ -106,8 +111,9 @@ export function ServerOnboardingWizard({ id }: { id: string }) {
       </div>
     );
   if (!loaded) return <div style={{ padding: 24, color: 'var(--muted)' }}>Loading the onboarding…</div>;
-  const replace = (c: OnboardingCase) => setLoaded((l) => ({ c, n: (l?.n ?? 0) + 1 }));
-  if (!loaded.c.viewer.edit) return <CaseSummary c={loaded.c} />;
+  const replace = (c: OnboardingCase, notice?: string) => setLoaded((l) => ({ c, n: (l?.n ?? 0) + 1, notice }));
+  if (!loaded.c.viewer.edit || loaded.notice)
+    return <CaseSummary key={loaded.n} c={loaded.c} notice={loaded.notice} onReplace={replace} onEdit={() => setLoaded((l) => l && { ...l, n: l.n + 1, notice: undefined })} />;
   return <Wizard key={loaded.n} initial={loaded.c} onReplace={replace} />;
 }
 
@@ -274,6 +280,7 @@ function Wizard({ initial, onReplace }: { initial: OnboardingCase; onReplace: (c
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<OnboardingCase | null>(null);
   const [moveTo, setMoveTo] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   /* ---------- reference data ---------- */
   const [people, setPeople] = useState<ServerEmployee[]>([]);
@@ -806,8 +813,16 @@ function Wizard({ initial, onReplace }: { initial: OnboardingCase; onReplace: (c
           </>
         }
         description="A guided 10-step wizard capturing the full employee record. Creates the employee as Onboarding and sends the request for approval."
-        actions={<OnboardingStatusBadge status={initial.status} />}
+        actions={
+          <>
+            <OnboardingStatusBadge status={initial.status} />
+            <Button size="sm" onClick={() => setHistoryOpen(true)} title="Who started, saved, submitted or decided this onboarding">
+              History
+            </Button>
+          </>
+        }
       />
+      {historyOpen && <HistoryDrawer id={initial.id} title={`${displayName || initial.name} · ${initial.code}`} onClose={() => setHistoryOpen(false)} />}
 
       {stale && (
         <div className="note-box" style={{ marginBottom: 14 }} role="alert">
@@ -1766,8 +1781,11 @@ function Wizard({ initial, onReplace }: { initial: OnboardingCase; onReplace: (c
   );
 }
 
-/** A case that cannot be changed here (submitted, approved, discarded, or no Onboarding → Edit). */
-function CaseSummary({ c }: { c: OnboardingCase }) {
+/** A case that cannot be changed here (submitted, approved, discarded, or no Onboarding → Edit), with its history.
+    One awaiting approval can be reviewed from here by someone who may decide. */
+function CaseSummary({ c, notice, onReplace, onEdit }: { c: OnboardingCase; notice?: string; onReplace: (c: OnboardingCase, notice?: string) => void; onEdit: () => void }) {
+  const me = useAuth().user;
+  const [reviewing, setReviewing] = useState(false);
   const rows: [string, string][] = [
     ['Onboarding', c.code],
     ['Status', ONBOARDING_STATUS_LABEL[c.status]],
@@ -1781,20 +1799,30 @@ function CaseSummary({ c }: { c: OnboardingCase }) {
   ];
   const why =
     c.status === 'PENDING_APPROVAL'
-      ? 'It is waiting for approval and cannot be changed until it is approved or sent back.'
+      ? `It is waiting for approval and cannot be changed until it is approved or sent back.${
+          c.viewer.decide ? '' : c.submittedBy?.id === me?.employeeId ? ' You submitted it, so someone else with Onboarding → Edit decides.' : ' Deciding needs Onboarding → Edit.'
+        }`
       : c.status === 'APPROVED'
         ? 'It is approved: the answers now live on the employee record.'
         : c.status === 'DISCARDED'
           ? 'It was discarded.'
-          : 'Changing it needs Onboarding → Edit.';
+          : c.status === 'SENT_BACK' && c.viewer.edit
+            ? 'It was sent back: it is corrected in the wizard and sent for approval again.'
+            : 'Changing it needs Onboarding → Edit.';
   return (
     <div>
       <PageHeader eyebrow={`Onboarding ${c.code}`} title={c.name} actions={<OnboardingStatusBadge status={c.status} />} />
+      {notice && (
+        <div className="note-box" style={{ marginBottom: 14 }} role="status">
+          <CheckIcon />
+          <div>{notice}</div>
+        </div>
+      )}
       <div className="note-box" style={{ marginBottom: 14 }}>
         <ShieldIcon />
         <div>{why}</div>
       </div>
-      <Card>
+      <Card className="row-gap">
         <div style={{ padding: 18 }}>
           <div className="ap-facts">
             {rows.map(([k, x]) => (
@@ -1806,17 +1834,44 @@ function CaseSummary({ c }: { c: OnboardingCase }) {
           </div>
           {c.decisionNote && <p style={{ marginTop: 12 }}>Note: “{c.decisionNote}”</p>}
           <div style={{ display: 'flex', gap: 9, marginTop: 16 }}>
+            {c.status === 'PENDING_APPROVAL' && c.viewer.decide && (
+              <Button size="sm" variant="primary" onClick={() => setReviewing(true)}>
+                Review &amp; approve
+              </Button>
+            )}
+            {c.viewer.edit && (
+              <Button size="sm" variant="primary" onClick={onEdit}>
+                {c.status === 'SENT_BACK' ? 'Correct it' : 'Continue'}
+              </Button>
+            )}
             {c.employee && (
               <Link href={`/directory/${c.employee.employeeCode}`} className="btn sm ghost">
                 Open employee record
               </Link>
             )}
-            <Link href="/onboarding" className="btn sm primary">
+            <Link href="/onboarding" className="btn sm ghost">
               Back to onboarding list
             </Link>
           </div>
         </div>
       </Card>
+      <Card className="row-gap">
+        <CardHeader title="History" sub="Newest first. Saves in a row by one person are shown together." />
+        <div style={{ padding: '4px 20px 20px' }}>
+          <OnboardingHistory history={c.history} />
+        </div>
+      </Card>
+      {reviewing && (
+        <ReviewDrawer
+          id={c.id}
+          initial={c}
+          onClose={() => setReviewing(false)}
+          onDone={(next, message) => {
+            setReviewing(false);
+            onReplace(next, message);
+          }}
+        />
+      )}
     </div>
   );
 }
