@@ -18,6 +18,7 @@ import { ServerEditCandidateDrawer } from '@/components/hiring/ServerCandidateFo
 import { ServerDocsPanel } from '@/components/hiring/ServerDocsPanel';
 import { ServerCandidateEmails } from '@/components/hiring/ServerCandidateEmails';
 import { type ApplicationDocuments, OFFER_STATUS_OF, type ServerOffer, docsLabel, documentsApi, offersApi } from '@/lib/offersApi';
+import { employeesApi } from '@/lib/employeesApi';
 import { useStageMailPrompt } from '@/components/hiring/StageMailPrompt';
 import {
   EXIT_CODE,
@@ -45,7 +46,8 @@ import {
    documents (request, ask again, skip the check, reopen — as the server's viewer allows); "Create offer" (Offers →
    Add) opens once the documents are cleared. The Emails card (ServerCandidateEmails) lists the candidate's emails,
    with send / edit / skip for those waiting and "Write email" (Candidates → Edit); it loads again after each action.
-   The employee link stays hidden until onboarding is connected. */
+   Once onboarding has created the employee (an offer's employeeId), the header links to their directory record, when
+   they are in the caller's directory scope. */
 
 type CandidateApp = ServerCandidateDetail['applications'][number];
 
@@ -95,6 +97,8 @@ export function ServerCandidateProfile({ id }: { id: string }) {
   const [offers, setOffers] = useState<Record<string, ServerOffer | null>>({});
   const [docs, setDocs] = useState<Record<string, ApplicationDocuments>>({});
   const [offerFor, setOfferFor] = useState<CandidateApp | null>(null);
+  // The employee onboarding created from one of their offers, as the directory knows them (in the caller's scope).
+  const [hired, setHired] = useState<{ id: string; employeeCode: string } | null>(null);
   const [editingDetails, setEditingDetails] = useState(false);
   const [note, setNote] = useState('');
   const [tag, setTag] = useState('');
@@ -160,6 +164,25 @@ export function ServerCandidateProfile({ id }: { id: string }) {
       live = false;
     };
   }, [offerKey]);
+
+  // The offer only names the employee by id; the directory link needs their code. The company is ~200 people, so the
+  // directory list (the caller's scope) is searched here. Outside the caller's scope there is no link.
+  const hiredId = Object.values(offers).find((o) => o?.employeeId)?.employeeId ?? null;
+  useEffect(() => {
+    if (!hiredId) return;
+    let live = true;
+    employeesApi
+      .all()
+      .then((r) => {
+        const e = r.items.find((x) => x.id === hiredId);
+        if (live) setHired(e ? { id: e.id, employeeCode: e.employeeCode } : null);
+      })
+      .catch(() => live && setHired(null));
+    return () => {
+      live = false;
+    };
+  }, [hiredId]);
+  const employeeLink = hired && hired.id === hiredId ? hired.employeeCode : null;
 
   // Open jobs in the candidate's location, for "Apply to another job".
   const canApply = !!c?.viewer.canAddApplication && seesJobs;
@@ -357,10 +380,19 @@ export function ServerCandidateProfile({ id }: { id: string }) {
         }
         meta={[c.currentTitle || 'No current title', c.currentCompany, c.currentCity, c.email, c.phone].filter(Boolean)}
         actions={
-          canEdit ? (
-            <Button onClick={() => setEditingDetails(true)} title="Correct the name, contact details, experience, salary or source">
-              Edit details
-            </Button>
+          canEdit || employeeLink ? (
+            <>
+              {canEdit && (
+                <Button onClick={() => setEditingDetails(true)} title="Correct the name, contact details, experience, salary or source">
+                  Edit details
+                </Button>
+              )}
+              {employeeLink && (
+                <Link href={`/directory/${employeeLink}`} className="btn primary">
+                  Employee record {employeeLink}
+                </Link>
+              )}
+            </>
           ) : undefined
         }
         stats={[
