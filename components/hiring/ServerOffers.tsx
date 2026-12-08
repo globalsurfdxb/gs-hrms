@@ -30,8 +30,9 @@ import {
 /* The Offers page from the backend (local development), as app/hiring/offers/page.tsx. The server filters, sorts
    (newest first) and pages the offers in the chosen location and counts the strip at the top, over what the caller may
    see: every offer with full hiring access, otherwise those on their own jobs (BR-HIR-022). The package shows only
-   with salary access. The buttons follow each offer's viewer.actions; "New offer" needs Offers → Add. Onboarding is not
-   connected yet, so an accepted offer shows "Ready for onboarding" without the Start onboarding button. */
+   with salary access. The buttons follow each offer's viewer.actions; "New offer" needs Offers → Add. An accepted offer
+   with no employee yet shows "Start onboarding" to those with Onboarding → Add: it opens the onboarding prefilled from
+   the offer, or the one already open for it. */
 
 const PAGE_SIZE = 50;
 const FILTERS: { status: ServerOfferStatus | 'ALL'; label: string }[] = [
@@ -53,6 +54,7 @@ function OfferList({ loc }: { loc: string }) {
   const perms = usePermissions() ?? [];
   const canAdd = can(perms, 'hiring:recruiting:offers', 'add');
   const seesCandidates = can(perms, 'hiring:recruiting:candidates');
+  const mayOnboard = can(perms, 'employee:ops:onboarding', 'add');
   const [status, setStatus] = useState<ServerOfferStatus | 'ALL'>('ALL');
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
@@ -277,6 +279,11 @@ function OfferList({ loc }: { loc: string }) {
                               <Button size="sm" variant="ghost" title="The candidate backed out after accepting" onClick={() => setBackedOut(o)}>
                                 Candidate backed out
                               </Button>
+                            )}
+                            {mayOnboard && o.status === 'ACCEPTED' && !o.employeeId && (
+                              <Link href={`/onboarding?hire=${o.id}`} className="btn sm primary">
+                                Start onboarding
+                              </Link>
                             )}
                           </div>
                         </td>
