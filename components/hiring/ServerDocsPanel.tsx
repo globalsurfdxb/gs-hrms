@@ -192,14 +192,15 @@ export function ServerDocsPanel({
           <ul className="dc-hr-files">
             {it.files.map((f) => (
               <li key={f.id}>
-                {v.canDownload && !filesGone ? (
-                  <button type="button" className="lnk" onClick={() => void download(f)} title="Download">
-                    {f.name}
-                  </button>
-                ) : (
-                  f.name
-                )}{' '}
-                <small>{size(f.sizeBytes)}</small>
+                {f.name} <small>{size(f.sizeBytes)}</small>
+                {v.canDownload && !filesGone && (
+                  <>
+                    {' · '}
+                    <button type="button" className="lnk" onClick={() => void download(f)} aria-label={`Download ${f.name}`}>
+                      Download
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>
@@ -213,7 +214,7 @@ export function ServerDocsPanel({
           </div>
         )}
       </div>
-      {reviewing && it.files.length > 0 && (
+      {reviewing && it.files.length > 0 && back?.key !== it.key && (
         <div className="dc-hr-act">
           {it.status !== 'VERIFIED' && (
             <Button size="sm" variant="success" onClick={() => void run(() => documentsApi.verifyItem(appId, it.key), `${it.label} verified.`)} disabled={busy}>
@@ -375,7 +376,7 @@ export function ServerDocsPanel({
                           </div>
                         )}
                       </div>
-                      {reviewing && (
+                      {reviewing && back?.key !== '__ref' && (
                         <div className="dc-hr-act">
                           {ref.status !== 'VERIFIED' && (
                             <Button size="sm" variant="success" onClick={() => void run(() => documentsApi.verifyReferral(appId), 'Referral verified.')} disabled={busy}>

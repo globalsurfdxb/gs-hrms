@@ -126,7 +126,8 @@ function DocsForm({ token, doc, foot, onChange, onReload, onDeclined }: { token:
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  const india = doc.location === 'Kochi';
+  // The work location's name as the server sends it (e.g. "United Arab Emirates", "India"); only the phone example depends on it.
+  const india = /\b(india|kochi)\b/i.test(doc.location);
   const refLocked = doc.referral.status === 'VERIFIED';
 
   /** A refused action: a request that changed meanwhile (submitted, sent back, closed) is loaded again. */
@@ -298,7 +299,7 @@ function DocsForm({ token, doc, foot, onChange, onReload, onDeclined }: { token:
               </div>
               <div>
                 <dt>Work location</dt>
-                <dd>{india ? 'Kochi, India' : `${doc.location}, UAE`}</dd>
+                <dd>{doc.location}</dd>
               </div>
             </dl>
           </div>

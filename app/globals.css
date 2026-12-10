@@ -16772,6 +16772,27 @@ tbody tr:hover td {
   color: #b3281d;
 }
 /* Upload progress on the server documents page (one request per file). */
+/* Text buttons in the documents panels (HR review, onboarding files): .lnk is styled only in card heads. */
+.dc-panel .lnk,
+.dc-rows .lnk {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.dc-panel .lnk:hover,
+.dc-rows .lnk:hover {
+  text-decoration: underline;
+}
+.dc-panel .lnk:disabled,
+.dc-rows .lnk:disabled {
+  color: var(--faint);
+  cursor: default;
+  text-decoration: none;
+}
 .dc-progress {
   height: 6px;
   max-width: 320px;
