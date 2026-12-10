@@ -608,7 +608,19 @@ export function ServerCandidateProfile({ id }: { id: string }) {
           {apps
             .filter((a) => !a.exit && a.stage !== 'HIRED' && docs[a.id] && (DOC_STAGES.includes(a.stage) || docs[a.id].request))
             .map((a) => (
-              <ServerDocsPanel key={a.id} docs={docs[a.id]} candidateName={c.name} jobTitle={a.job.title} onChange={(d) => setDocs((p) => ({ ...p, [a.id]: d }))} notify={notify} />
+              <ServerDocsPanel
+                key={a.id}
+                docs={docs[a.id]}
+                candidateName={c.name}
+                jobTitle={a.job.title}
+                onChange={(d) => setDocs((p) => ({ ...p, [a.id]: d }))}
+                onMail={(m) => {
+                  // A documents email: a DRAFT opens Send / Edit / Skip; the Emails card shows it either way.
+                  mail.prompt(m);
+                  if (m) setMailTick((n) => n + 1);
+                }}
+                notify={notify}
+              />
             ))}
 
           {seesCandidates && (
