@@ -2,7 +2,10 @@
 
 React (Next.js 16, App Router) + TypeScript + Tailwind CSS frontend for the Employee Management module of GS HRMS, for Global Surf IT Pvt Ltd (Kerala, India · Dubai, UAE).
 
-This is a **frontend-only prototype**: all data lives in an in-memory mock dataset (`lib/data.ts`) and location/role selection persists to `localStorage` for a consistent demo experience. There is no backend, authentication, or database yet — see "Next phase" below.
+The app runs in one of two modes:
+
+- **Connected to the backend** (`gs-hrms-backend`): sign-in, permissions and data come from the API. Always on in `npm run dev`; on in a hosted build when configured (see "Backend connection" below).
+- **Demo data**: everything lives in an in-memory mock dataset (`lib/data.ts`) with sign-in kept in the browser. Used by any build without the backend settings, e.g. preview deployments.
 
 ## Getting started
 
@@ -17,6 +20,20 @@ Open [http://localhost:3000](http://localhost:3000). It redirects to `/dashboard
 npm run build   # production build + type-check
 npm run lint     # eslint
 ```
+
+## Backend connection
+
+The browser only calls `/api/*` on this site; Next.js proxies it to the backend (`next.config.ts`). The database is
+reached only by the backend, never by this app.
+
+| Where | Settings |
+| --- | --- |
+| `npm run dev` | Nothing: the backend at `http://localhost:3001` (or `HRMS_API_URL`) |
+| Vercel production | `HRMS_API=on` and `HRMS_API_URL=https://<backend>` (the Render service), set for **Production** only |
+| Vercel previews | Leave unset: demo data (the backend refuses writes from any address but its `APP_ORIGIN`) |
+
+On the backend, `APP_ORIGIN` must be this site's address (e.g. `https://gs-hrms.vercel.app`). A build with
+`HRMS_API=on` but no https `HRMS_API_URL` fails on purpose.
 
 ## Location switcher (Dubai / Kochi)
 
