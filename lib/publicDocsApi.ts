@@ -34,6 +34,7 @@ export interface DocsLink {
   firstName: string;
   jobTitle: string;
   company: string;
+  /** The work location's name, e.g. "United Arab Emirates" or "India". */
   location: string;
   /** YYYY-MM-DD, shown only. */
   dueDate: string;

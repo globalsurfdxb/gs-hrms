@@ -179,14 +179,15 @@ export function ServerDocumentFiles({ caseId, initial }: { caseId: string; initi
                 {s.file ? (
                   <ul className="dc-hr-files">
                     <li>
-                      {s.canDownload ? (
-                        <button type="button" className="lnk" onClick={() => void download(s)} title="Download">
-                          {s.file.fileName}
-                        </button>
-                      ) : (
-                        s.file.fileName
-                      )}{' '}
-                      <small>{size(s.file.sizeBytes)}</small>
+                      {s.file.fileName} <small>{size(s.file.sizeBytes)}</small>
+                      {s.canDownload && (
+                        <>
+                          {' · '}
+                          <button type="button" className="lnk" onClick={() => void download(s)} aria-label={`Download ${s.file.fileName}`}>
+                            Download
+                          </button>
+                        </>
+                      )}
                     </li>
                   </ul>
                 ) : (
