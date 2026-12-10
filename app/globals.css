@@ -16771,6 +16771,20 @@ tbody tr:hover td {
   background: #fde3e0;
   color: #b3281d;
 }
+/* Upload progress on the server documents page (one request per file). */
+.dc-progress {
+  height: 6px;
+  max-width: 320px;
+  border-radius: 6px;
+  background: #e7ecf8;
+  overflow: hidden;
+}
+.dc-progress span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transition: width 0.15s;
+}
 .dc-up {
   display: inline-flex;
   width: fit-content;

@@ -33,6 +33,7 @@ import {
   initialsOf,
 } from '@/components/onboarding/WizardFields';
 import { HistoryDrawer, OnboardingHistory, ReviewDrawer } from '@/components/onboarding/ServerOnboardingReview';
+import { ServerDocumentFiles } from '@/components/onboarding/ServerDocumentFiles';
 import { useOrg } from '@/context/OrgContext';
 import { ApiError, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -1171,7 +1172,7 @@ function Wizard({ initial, onReplace }: { initial: OnboardingCase; onReplace: (c
                   </fieldset>
                   <div className="note-box" style={{ marginTop: 10 }}>
                     <ShieldIcon />
-                    <div>Numbers are stored encrypted and shown masked. {isIndia ? 'Passport is optional for India.' : 'Visa / EID / Labour Card apply to UAE employees.'} Copies of the documents are added once file storage is connected.</div>
+                    <div>Numbers are stored encrypted and shown masked. {isIndia ? 'Passport is optional for India.' : 'Visa / EID / Labour Card apply to UAE employees.'} Attach copies of the documents in step 8.</div>
                   </div>
                 </>
               )}
@@ -1586,11 +1587,8 @@ function Wizard({ initial, onReplace }: { initial: OnboardingCase; onReplace: (c
           {step === 8 && (
             <>
               <h3>Documents</h3>
-              <p className="desc">Expiry dates for the documents that run out, so reminders can be sent, and the details printed on them.</p>
-              <div className="note-box" style={{ marginBottom: 14 }}>
-                <ShieldIcon />
-                <div>Document files cannot be attached yet: file storage is not connected. Collect the copies as usual; record their expiry dates and details here.</div>
-              </div>
+              <p className="desc">A copy of each document, expiry dates for the ones that run out (so reminders can be sent), and the details printed on them.</p>
+              <ServerDocumentFiles key={initial.id} caseId={initial.id} initial={initial.documents} />
               <label className="notify-check" style={{ margin: '0 0 12px', cursor: 'pointer' }}>
                 <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="chk" style={{ width: 15, height: 15 }} />
                 Notify employee when documents are uploaded

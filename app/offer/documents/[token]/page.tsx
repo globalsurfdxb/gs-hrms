@@ -7,11 +7,12 @@ import { Fg } from '@/components/hiring/HiringBits';
 import { ENTITY_NAME } from '@/lib/org';
 import { DocFile, DocItem, DocRequest, Referral, declineDocs, docRequestByToken, markDocsOpened, referralProblem, saveDocsDraft, submitDocs, useDocRequests } from '@/lib/hiringDocs';
 import { API_ENABLED } from '@/lib/api';
-import { PublicUnavailable } from '@/components/hiring/PublicUnavailable';
+import { ServerDocsLink } from '@/components/hiring/ServerDocsLink';
 
-/** Demo only: the backend has no documents link yet. */
+/** The candidate's documents page: from the backend when it is on (hiring step 5a-ii), else the built-in demo. */
 export default function DocumentsPage() {
-  return API_ENABLED ? <PublicUnavailable title="Your documents" /> : <LocalDocumentsPage />;
+  const { token } = useParams<{ token: string }>();
+  return API_ENABLED ? <ServerDocsLink token={token} /> : <LocalDocumentsPage />;
 }
 
 const useMounted = () => useSyncExternalStore(() => () => {}, () => true, () => false);

@@ -1,4 +1,4 @@
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, apiBlob, saveBlob } from '@/lib/api';
 
 /* The backend onboarding cases (GET/POST/PATCH/DELETE /api/onboarding, Onboarding → View/Add/Edit/Delete, every
    location). A case holds the wizard's answers by step as a draft; saves are lenient and every rule is checked at
@@ -181,7 +181,53 @@ export interface Salary {
   preview: SalaryPreview;
 }
 
-export interface Documents {
+/** One document slot of the location's list (O3): one file each. */
+export interface DocumentSlot {
+  /** Used in the document routes, e.g. passport-front. */
+  slot: string;
+  /** The document's name in the list (the key of expiries and details). */
+  document: string;
+  label: string;
+  required: boolean;
+  /** Also needs Identity & bank or Salary (View to download, Edit to change). */
+  needs: 'identityBank' | 'salary' | null;
+  /** PNG or JPG only (photos). */
+  imageOnly: boolean;
+  uploaded: boolean;
+  /** null when empty, or when you may not download it. */
+  file: { fileName: string; contentType: string; sizeBytes: number; uploadedAt: string } | null;
+  canDownload: boolean;
+  canChange: boolean;
+}
+
+/** A file the candidate sent before the offer letter (hiring step 5a-ii), for a case started from an offer. */
+export interface PreOfferFile {
+  fileId: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  /** The slot it fills, if any. */
+  usedIn: string | null;
+  /** May go into an empty slot (verified, unused, case open, permissions). */
+  canUse: boolean;
+}
+
+export interface PreOfferDocuments {
+  items: { key: string; label: string; verified: boolean; needs: 'identityBank' | 'salary' | null; fileCount: number; files: PreOfferFile[] }[];
+  referral: { name: string; designation: string; phone: string; verified: boolean } | null;
+}
+
+/** What every document-file route returns. */
+export interface DocumentSlots {
+  slots: DocumentSlot[];
+  /** D10: a warning only — submit is never refused for a missing document. */
+  required: { total: number; uploaded: number; missing: string[] };
+  /** null for a case started by hand, or when nothing was collected before the offer. */
+  preOffer: PreOfferDocuments | null;
+}
+
+export interface Documents extends DocumentSlots {
   /** Document → expiry date (YYYY-MM-DD). */
   expiries: Record<string, string>;
   /** Document → typed details, masked; null without Identity & bank → View. */
@@ -305,4 +351,23 @@ export const onboardingApi = {
   sendBack: (id: string, updatedAt: string, note: string) => api<OnboardingCase>('POST', `/onboarding/${id}/send-back`, { updatedAt, note }),
   /** A DRAFT only; the case stays in the history with its answers wiped. */
   discard: (id: string, updatedAt: string) => api<void>('DELETE', `/onboarding/${id}`, undefined, { updatedAt }),
+};
+
+/* Document files (O3): one file per slot, streamed through the API. Uploading or removing does not change the case's
+   updatedAt, so it never conflicts with saving the wizard; it counts as editing the case for who may approve it. */
+export const onboardingDocsApi = {
+  /** PDF, PNG, JPG, DOC or DOCX up to 10 MB (photos PNG / JPG). 409 onboarding.document_exists when the slot is taken. */
+  upload: (id: string, slot: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api<DocumentSlots>('POST', `/onboarding/${id}/documents/${encodeURIComponent(slot)}`, form);
+  },
+  download: async (id: string, s: DocumentSlot) => {
+    const { blob, filename } = await apiBlob(`/onboarding/${id}/documents/${encodeURIComponent(s.slot)}`);
+    saveBlob(blob, filename ?? s.file?.fileName ?? s.slot);
+  },
+  /** Deletes the file — except a pre-offer file, which is only unlinked (hiring keeps it). */
+  remove: (id: string, slot: string) => api<DocumentSlots>('DELETE', `/onboarding/${id}/documents/${encodeURIComponent(slot)}`),
+  /** Puts a verified pre-offer file into an empty slot: linked, not copied. */
+  usePreOffer: (id: string, slot: string, fileId: string) => api<DocumentSlots>('POST', `/onboarding/${id}/documents/${encodeURIComponent(slot)}/pre-offer`, { fileId }),
 };

@@ -191,6 +191,30 @@ export interface DocChecklistItem {
   required: boolean;
 }
 
+export type DocItemStatus = 'PENDING' | 'RECEIVED' | 'VERIFIED' | 'REJECTED';
+
+/** A file the candidate attached to an item. HR downloads it through the API (documentsApi.download). */
+export interface DocFile {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  contentType: string;
+  uploadedAt: string;
+}
+
+export interface DocVerified {
+  by: PersonRef;
+  at: string;
+}
+
+export interface DocItem extends DocChecklistItem {
+  status: DocItemStatus;
+  /** Why it was sent back, shown to the candidate. */
+  note: string | null;
+  files: DocFile[];
+  verified: DocVerified | null;
+}
+
 export interface ApplicationDocuments {
   applicationId: string;
   request: {
@@ -201,7 +225,21 @@ export interface ApplicationDocuments {
     sentAt: string;
     sentBy: PersonRef;
     waived: { reason: string; by: PersonRef; at: string } | null;
-    items: (DocChecklistItem & { status: 'PENDING' | 'RECEIVED' | 'VERIFIED' | 'REJECTED'; note: string | null })[];
+    /** The candidate's link works (only its hash is kept: the link itself is shown once, as `linkUrl`). */
+    linkActive: boolean;
+    linkIssuedAt: string | null;
+    openedAt: string | null;
+    submittedAt: string | null;
+    /** The candidate confirmed they want to go ahead. */
+    willing: boolean;
+    declined: { reason: string | null; at: string } | null;
+    /** The background-verification referral (a work contact). */
+    referral: { name: string | null; designation: string | null; phone: string | null; status: 'PENDING' | 'VERIFIED' | 'REJECTED'; note: string | null; verified: DocVerified | null };
+    /** VERIFIED: who completed the review. */
+    verified: DocVerified | null;
+    /** The files were deleted after the application closed (90 days); the request stays. */
+    filesDeletedAt: string | null;
+    items: DocItem[];
     createdAt: string;
     updatedAt: string;
   } | null;
@@ -209,7 +247,11 @@ export interface ApplicationDocuments {
   cleared: boolean;
   /** What the candidate will be asked for (the country's list). */
   checklist: DocChecklistItem[];
-  viewer: { canRequest: boolean; canWaive: boolean; canReopen: boolean };
+  viewer: { canRequest: boolean; canWaive: boolean; canReopen: boolean; canReview: boolean; canDownload: boolean };
+  /** The candidate's private link, only in the response that issued it (request, ask again, reopen, a review with items sent back). */
+  linkUrl: string | null;
+  /** The documents email the action made (a DRAFT opens Send / Edit / Skip), or null. */
+  mail: StageMail | null;
 }
 
 /** Where the documents stand, for a chip (as docsLabel in lib/hiringDocs.ts). */
@@ -235,10 +277,23 @@ export function docsLabel(d: ApplicationDocuments | null | undefined): { text: s
 export const documentsApi = {
   /** Offers → View, scoped through the application. */
   get: (applicationId: string) => api<ApplicationDocuments>('GET', `/hiring/applications/${applicationId}/documents`),
-  /** Request, or request again; `dueDate` defaults to five days ahead. No email is sent yet. */
+  /** Request, or request again; `dueDate` defaults to five days ahead. Issues a new link (`linkUrl`) and the "Documents requested" email (`mail`). */
   request: (applicationId: string, dueDate?: string) => api<ApplicationDocuments>('POST', `/hiring/applications/${applicationId}/documents`, { dueDate }),
   /** Skip the check with a reason (creates the request when none). */
   waive: (applicationId: string, reason: string) => api<ApplicationDocuments>('POST', `/hiring/applications/${applicationId}/documents/waive`, { reason }),
-  /** Reopen a waived or declined request, before any offer. */
+  /** Reopen a waived or declined request, before any offer: a new link and email, as a request. */
   reopen: (applicationId: string) => api<ApplicationDocuments>('POST', `/hiring/applications/${applicationId}/documents/reopen`),
+  /** Review (Offers → Edit, request SUBMITTED): verify an item that has files. */
+  verifyItem: (applicationId: string, key: string) => api<ApplicationDocuments>('POST', `/hiring/applications/${applicationId}/documents/items/${encodeURIComponent(key)}/verify`),
+  /** Send an item back with a note the candidate sees (1–500 characters). */
+  sendBackItem: (applicationId: string, key: string, note: string) => api<ApplicationDocuments>('POST', `/hiring/applications/${applicationId}/documents/items/${encodeURIComponent(key)}/send-back`, { note }),
+  verifyReferral: (applicationId: string) => api<ApplicationDocuments>('POST', `/hiring/applications/${applicationId}/documents/referral/verify`),
+  sendBackReferral: (applicationId: string, note: string) => api<ApplicationDocuments>('POST', `/hiring/applications/${applicationId}/documents/referral/send-back`, { note }),
+  /** Everything decided → VERIFIED (+ email), or NEEDS_CHANGES with a new link (+ email). 409 documents.review_incomplete lists `details.undecided`. */
+  completeReview: (applicationId: string) => api<ApplicationDocuments>('POST', `/hiring/applications/${applicationId}/documents/review/complete`),
+  /** Saves one of the candidate's files (streamed by the API, audited). */
+  download: async (applicationId: string, file: DocFile) => {
+    const { blob, filename } = await apiBlob(`/hiring/applications/${applicationId}/documents/files/${file.id}`);
+    saveBlob(blob, filename ?? file.name);
+  },
 };

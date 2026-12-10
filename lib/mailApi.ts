@@ -30,6 +30,9 @@ export type MailTrigger =
   | 'REJECTED'
   | 'INTERVIEW_SCHEDULED'
   | 'INTERVIEW_RESCHEDULED'
+  | 'DOCS_REQUESTED'
+  | 'DOCS_NEEDS_CHANGES'
+  | 'DOCS_VERIFIED'
   | 'MANUAL';
 
 export const TRIGGER_LABEL: Record<MailTrigger, string> = {
@@ -43,6 +46,9 @@ export const TRIGGER_LABEL: Record<MailTrigger, string> = {
   REJECTED: 'Rejected',
   INTERVIEW_SCHEDULED: 'Interview scheduled',
   INTERVIEW_RESCHEDULED: 'Interview rescheduled',
+  DOCS_REQUESTED: 'Documents requested',
+  DOCS_NEEDS_CHANGES: 'Documents sent back',
+  DOCS_VERIFIED: 'Documents verified',
   MANUAL: 'Written by hand',
 };
 
