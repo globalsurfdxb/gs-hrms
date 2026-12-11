@@ -7,7 +7,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DateField } from '@/components/ui/DateField';
 import { ArrowLeftIcon, HistoryIcon, JoinIcon, PlusIcon, WarnIcon } from '@/components/icons';
 import { Banner, Hero, JobBadge, fmtDate, payUnit } from '@/components/hiring/HiringBits';
-import { ServerEditJobDrawer, ServerRecruiterDrawer } from '@/components/hiring/ServerJobForm';
+import { ServerEditJobDrawer, ServerRecruiterDrawer, feedbackSummary } from '@/components/hiring/ServerJobForm';
 import { ServerPipeline } from '@/components/hiring/ServerPipeline';
 import { ServerCandidateDrawer } from '@/components/hiring/ServerCandidateForm';
 import { ApiError, errorMessage } from '@/lib/api';
@@ -285,6 +285,7 @@ export function ServerJobDetail({ id }: { id: string }) {
               <Read l="Interview panel">{job.panel.map((p) => p.name).join(', ') || '—'}</Read>
               <Read l="Employee referrals">{job.referralEligible ? 'Open to referrals' : 'Not eligible'}</Read>
               <Read l="Closing date">{fmtDate(job.closingDate)}</Read>
+              <Read l="Candidate feedback">{feedbackSummary(job.candidateFeedback)}</Read>
               <Read l="Created">
                 {job.createdBy.name} · {fmtDate(job.createdAt)}
               </Read>
