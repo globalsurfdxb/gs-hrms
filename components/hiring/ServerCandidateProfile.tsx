@@ -16,6 +16,7 @@ import { ServerInterviewDrawer, canScheduleFor } from '@/components/hiring/Serve
 import { ServerOfferDrawer } from '@/components/hiring/ServerOfferForm';
 import { ServerEditCandidateDrawer } from '@/components/hiring/ServerCandidateForm';
 import { ServerDocsPanel } from '@/components/hiring/ServerDocsPanel';
+import { CandidateCvField } from '@/components/hiring/CandidateCv';
 import { ServerCandidateEmails } from '@/components/hiring/ServerCandidateEmails';
 import { type ApplicationDocuments, OFFER_STATUS_OF, type ServerOffer, docsLabel, documentsApi, offersApi } from '@/lib/offersApi';
 import { employeesApi } from '@/lib/employeesApi';
@@ -446,7 +447,31 @@ export function ServerCandidateProfile({ id }: { id: string }) {
               )}
               <div className="tx-read">
                 <div className="l">CV</div>
-                <div className="v">{c.cvName ? <span className="hm-file">{c.cvName}</span> : '—'}</div>
+                <div className="v">
+                  <CandidateCvField
+                    cv={c.cv}
+                    legacyName={c.cvName}
+                    onDownload={() => (c.cv ? candidatesApi.downloadCv(c.id, c.cv) : Promise.resolve())}
+                    onUpload={
+                      c.viewer.canEdit
+                        ? async (file) => {
+                            const replaced = !!c.cv;
+                            setC(await candidatesApi.uploadCv(c.id, file));
+                            notify(replaced ? 'CV replaced. The old file was deleted.' : 'CV uploaded.');
+                          }
+                        : undefined
+                    }
+                    onRemove={
+                      c.viewer.canEdit
+                        ? async () => {
+                            setC(await candidatesApi.removeCv(c.id));
+                            notify('CV removed.');
+                          }
+                        : undefined
+                    }
+                    onError={(text) => notify(text, 'warn')}
+                  />
+                </div>
               </div>
               <div className="tx-read">
                 <div className="l">Links</div>

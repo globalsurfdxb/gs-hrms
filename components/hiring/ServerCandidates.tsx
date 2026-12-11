@@ -57,6 +57,8 @@ function CandidateList({ loc }: { loc: string }) {
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);
   const [adding, setAdding] = useState(params.get('add') === '1');
+  /** Saved, but the CV did not upload: say so here instead of opening the profile. */
+  const [cvFailed, setCvFailed] = useState<{ text: string; id: string } | null>(null);
 
   // Search once the typing pauses.
   useEffect(() => {
@@ -135,6 +137,14 @@ function CandidateList({ loc }: { loc: string }) {
           ) : undefined
         }
       />
+      {cvFailed && (
+        <Banner tone="warn" onClose={() => setCvFailed(null)}>
+          {cvFailed.text}{' '}
+          <Link href={`/hiring/candidates/${cvFailed.id}`} style={{ color: 'var(--primary)', fontWeight: 600, textDecoration: 'underline' }}>
+            Open the profile
+          </Link>
+        </Banner>
+      )}
       {loadError && (
         <Banner tone="warn">
           Candidates could not be loaded: {loadError}{' '}
@@ -289,7 +299,11 @@ function CandidateList({ loc }: { loc: string }) {
       <ServerCandidateDrawer
         open={adding && canAdd}
         onClose={closeAdd}
-        onDone={(_text, id) => {
+        onDone={(text, id, failed) => {
+          if (failed) {
+            closeAdd();
+            return setCvFailed({ text, id });
+          }
           setAdding(false);
           router.push(`/hiring/candidates/${id}`);
         }}

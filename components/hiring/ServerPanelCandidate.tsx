@@ -10,6 +10,7 @@ import { ApiError, errorMessage } from '@/lib/api';
 import { EXIT_OF, ROUND_OF, STAGE_OF } from '@/lib/candidatesApi';
 import { MODE_OF, STATUS_OF } from '@/lib/interviewsApi';
 import { type PanelCandidate, myHiringApi } from '@/lib/myHiringApi';
+import { CandidateCvField } from '@/components/hiring/CandidateCv';
 
 /* A candidate I interview, from the backend (local development): GET /api/me/candidates/:id (BR-HIR-049). Any
    signed-in employee on the panel of one of the candidate's interviews, whatever their role. Read-only, and only what
@@ -33,6 +34,7 @@ export function ServerPanelCandidate({ id }: { id: string }) {
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);
+  const [cvError, setCvError] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -176,7 +178,22 @@ export function ServerPanelCandidate({ id }: { id: string }) {
               )}
               <div className="tx-read">
                 <div className="l">CV</div>
-                <div className="v">{c.cvName ? <span title="Only the file name is kept for now">{c.cvName}</span> : <span className="faint">Not attached</span>}</div>
+                <div className="v">
+                  <CandidateCvField
+                    cv={c.cv}
+                    legacyName={c.cvName}
+                    onDownload={async () => {
+                      setCvError('');
+                      if (c.cv) await myHiringApi.downloadCv(c.id, c.cv);
+                    }}
+                    onError={setCvError}
+                  />
+                  {cvError && (
+                    <div role="alert" style={{ color: 'var(--danger)', fontSize: 12.5, marginTop: 4 }}>
+                      {cvError}
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="tx-read">
                 <div className="l">Links</div>
