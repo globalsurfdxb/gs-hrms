@@ -279,7 +279,15 @@ export function ServerDocsPanel({
             <div className="dc-meta">
               <span>
                 Requested {day(req.sentAt)} by {req.sentBy.name} · send by {fmtDate(req.dueDate)}
-                {OPEN.includes(req.status) && (req.linkActive ? (req.openedAt ? ` · link opened ${day(req.openedAt)}` : ' · link not opened yet') : ' · no working link')}
+                {OPEN.includes(req.status) &&
+                  // L1: an expired link matters only while the candidate still has something to send.
+                  (req.linkExpired && req.linkLastDay
+                    ? req.status === 'SUBMITTED'
+                      ? ''
+                      : ` · link expired after ${fmtDate(req.linkLastDay)}: use Ask again for a new one`
+                    : req.linkActive
+                      ? `${req.openedAt ? ` · link opened ${day(req.openedAt)}` : ' · link not opened yet'}${req.linkLastDay ? `, works until ${fmtDate(req.linkLastDay)}` : ''}`
+                      : ' · no working link')}
                 {req.submittedAt && ` · submitted ${day(req.submittedAt)}`}
               </span>
               {v.canRequest && OPEN.includes(req.status) && !asking && (

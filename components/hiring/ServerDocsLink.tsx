@@ -76,7 +76,7 @@ export function ServerDocsLink({ token }: { token: string }) {
     return plain(
       <div className="cr-card cr-empty">
         <h2>This link is not valid</h2>
-        <p>It may be mistyped, replaced by a newer link or no longer needed. Please use the latest email from the HR team, or contact them for a new link.</p>
+        <p>It may be mistyped, replaced by a newer link, expired or no longer needed. Please use the latest email from the HR team, or contact them for a new link.</p>
       </div>,
     );
   if (problem === 'error')
@@ -296,6 +296,10 @@ function DocsForm({ token, doc, foot, onChange, onReload, onDeclined }: { token:
               <div>
                 <dt>Please send by</dt>
                 <dd>{long(doc.dueDate)}</dd>
+              </div>
+              <div>
+                <dt>This link works until</dt>
+                <dd>{long(doc.linkLastDay)}</dd>
               </div>
               <div>
                 <dt>Work location</dt>
