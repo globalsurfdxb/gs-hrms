@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useOrg } from '@/context/OrgContext';
 import { errorMessage } from '@/lib/api';
 import { addDays, todayISO } from '@/lib/dates';
-import { PickPerson, RecruiterPool, ServerJob, ServerJobDetail, type UpdateJobBody, jobsApi } from '@/lib/jobsApi';
+import { type JobCandidateFeedback, PickPerson, RecruiterPool, ServerJob, ServerJobDetail, type UpdateJobBody, jobsApi } from '@/lib/jobsApi';
+import { ROUND_OF, type ServerRound } from '@/lib/candidatesApi';
+import { type FeedbackFormOption, candidateFeedbackApi } from '@/lib/candidateFeedbackApi';
 import { ServerRequisition } from '@/lib/requisitionsApi';
 import { Drawer } from '@/components/ui/Drawer';
 import { Button } from '@/components/ui/Card';
@@ -58,6 +60,104 @@ export function ServerPanelPicker({ people, value, onChange, known = [], label =
   );
 }
 
+/* ---------------------------------------------------------------------- candidate feedback (Q28, BR-HIR-059) */
+
+const ROUNDS = Object.keys(ROUND_OF) as ServerRound[];
+/** In interview order, as the server keeps them. */
+const inOrder = (rounds: ServerRound[]) => ROUNDS.filter((r) => rounds.includes(r));
+/** The create form before the forms have loaded: nothing is sent, so the server uses the default form. */
+const SERVER_DEFAULT = '__default__';
+
+/** The forms a job can pick (not archived), loaded once per drawer; null while loading. */
+function useFeedbackForms() {
+  const [forms, setForms] = useState<FeedbackFormOption[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    candidateFeedbackApi
+      .options()
+      .then((r) => live && setForms(r.forms))
+      .catch((e) => {
+        if (!live) return;
+        setForms([]);
+        setError(errorMessage(e));
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return { forms, error };
+}
+
+/** What a job asks: the form (or none) and the rounds after which the candidate is asked. */
+export const feedbackSummary = (fb: JobCandidateFeedback): string =>
+  fb.form ? `${fb.form.name}${fb.form.archived ? ' (archived)' : ''} · after ${fb.rounds.map((r) => ROUND_OF[r]).join(', ') || 'no round'}` : 'Not asked';
+
+/** The candidate feedback form on a job and the rounds that ask for it. `kept` is a form the job already has that can no
+    longer be chosen anew (archived): it stays listed while it is the job's form. */
+function FeedbackSetting({
+  forms,
+  loadError,
+  formId,
+  rounds,
+  kept,
+  error,
+  onForm,
+  onRounds,
+}: {
+  forms: FeedbackFormOption[] | null;
+  loadError: string;
+  formId: string;
+  rounds: ServerRound[];
+  kept?: { id: string; name: string } | null;
+  error?: string;
+  onForm: (id: string) => void;
+  onRounds: (r: ServerRound[]) => void;
+}) {
+  const loading = !forms || formId === SERVER_DEFAULT;
+  return (
+    <>
+      <Fg
+        label="Candidate feedback form"
+        hint={loadError ? `The forms could not be loaded (${loadError}): the default form is used.` : 'Candidates are asked how the interview went for them after the rounds you tick. Not the interviewers’ scorecard.'}
+        full
+      >
+        <select value={loading ? '' : formId} disabled={loading} onChange={(e) => onForm(e.target.value)}>
+          {loading ? (
+            <option value="">Loading…</option>
+          ) : (
+            <>
+              <option value="">None: do not ask for feedback</option>
+              {kept && !forms.some((f) => f.id === kept.id) && (
+                <option value={kept.id}>
+                  {kept.name} (archived)
+                </option>
+              )}
+              {forms.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                  {f.isDefault ? ' (default)' : ''}
+                </option>
+              ))}
+            </>
+          )}
+        </select>
+      </Fg>
+      {formId && formId !== SERVER_DEFAULT && (
+        <Fg label="Ask after these rounds" required error={error} hint="Changes apply to interviews completed from now on." full>
+          <div className="hm-checks cf-rounds">
+            {ROUNDS.map((r) => (
+              <label key={r} className="hm-check">
+                <input type="checkbox" checked={rounds.includes(r)} onChange={(e) => onRounds(inOrder(e.target.checked ? [...rounds, r] : rounds.filter((x) => x !== r)))} /> {ROUND_OF[r]}
+              </label>
+            ))}
+          </div>
+        </Fg>
+      )}
+    </>
+  );
+}
+
 /* ---------------------------------------------------------------------- create job */
 
 export function ServerJobDrawer({ requisition, onClose, onDone }: { requisition: ServerRequisition | null; onClose: () => void; onDone: (j: ServerJobDetail) => void }) {
@@ -67,6 +167,7 @@ export function ServerJobDrawer({ requisition, onClose, onDone }: { requisition:
 function JobForm({ requisition: r, onClose, onDone }: { requisition: ServerRequisition; onClose: () => void; onDone: (j: ServerJobDetail) => void }) {
   const { designations } = useOrg();
   const people = usePeople();
+  const feedback = useFeedbackForms();
   const [pool, setPool] = useState<RecruiterPool | null>(null);
   const [loadError, setLoadError] = useState('');
   useEffect(() => {
@@ -93,7 +194,13 @@ function JobForm({ requisition: r, onClose, onDone }: { requisition: ServerRequi
     referralEligible: true,
     closingDate: addDays(todayISO(), 30),
     publish: true,
+    feedbackFormId: SERVER_DEFAULT,
+    feedbackRounds: ROUNDS,
   });
+  // Until a form is chosen, the default is pre-selected once the forms are known (BR-HIR-059); None stays possible.
+  // While they are loading, or could not be read, nothing is sent and the server uses the default.
+  const formId =
+    v.feedbackFormId !== SERVER_DEFAULT || !feedback.forms || feedback.error ? v.feedbackFormId : (feedback.forms.find((f) => f.isDefault)?.id ?? '');
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -115,6 +222,7 @@ function JobForm({ requisition: r, onClose, onDone }: { requisition: ServerRequi
   if (!v.panelIds.length) errors.panelIds = 'Add at least one interviewer.';
   else if (v.panelIds.length > 20) errors.panelIds = 'Up to 20 interviewers.';
   if (!v.closingDate) errors.closingDate = 'Choose a closing date.';
+  if (formId && formId !== SERVER_DEFAULT && !v.feedbackRounds.length) errors.feedbackRounds = 'Tick at least one round, or choose None.';
   const shown = (k: string) => (attempted ? errors[k] : undefined);
 
   const submit = async () => {
@@ -136,6 +244,11 @@ function JobForm({ requisition: r, onClose, onDone }: { requisition: ServerRequi
           referralEligible: v.referralEligible,
           closingDate: v.closingDate,
           publish: v.publish,
+          // Left out while the forms could not be read: the server then uses the default form.
+          ...(formId !== SERVER_DEFAULT && {
+            candidateFeedbackFormId: formId || null,
+            ...(formId && { candidateFeedbackRounds: v.feedbackRounds }),
+          }),
         }),
       );
     } catch (e) {
@@ -215,6 +328,15 @@ function JobForm({ requisition: r, onClose, onDone }: { requisition: ServerRequi
         <Fg label="Closing date" required error={shown('closingDate')}>
           <DateField value={v.closingDate} min={todayISO()} onChange={(e) => set('closingDate', e.target.value)} />
         </Fg>
+        <FeedbackSetting
+          forms={feedback.forms}
+          loadError={feedback.error}
+          formId={feedback.error ? SERVER_DEFAULT : formId}
+          rounds={v.feedbackRounds}
+          error={shown('feedbackRounds')}
+          onForm={(id) => set('feedbackFormId', id)}
+          onRounds={(x) => set('feedbackRounds', x)}
+        />
         <div className="fg hm-checks">
           <label className="hm-check">
             <input type="checkbox" checked={v.referralEligible} onChange={(e) => set('referralEligible', e.target.checked)} /> Open to employee referrals
@@ -241,6 +363,7 @@ export function ServerEditJobDrawer({ job, onClose, onDone }: { job: ServerJobDe
 function EditJobForm({ job, onClose, onDone }: { job: ServerJobDetail; onClose: () => void; onDone: (j: ServerJobDetail) => void }) {
   const { designations } = useOrg();
   const people = usePeople();
+  const feedback = useFeedbackForms();
   const desigs = designations.filter((d) => d.departmentId === job.department.id);
   const [v, setV] = useState({
     designationId: job.designation?.id ?? '',
@@ -252,6 +375,8 @@ function EditJobForm({ job, onClose, onDone }: { job: ServerJobDetail; onClose: 
     panelIds: job.panel.map((p) => p.id),
     referralEligible: job.referralEligible,
     closingDate: job.closingDate,
+    feedbackFormId: job.candidateFeedback.form?.id ?? '',
+    feedbackRounds: job.candidateFeedback.rounds.length ? job.candidateFeedback.rounds : ROUNDS,
   });
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -274,6 +399,7 @@ function EditJobForm({ job, onClose, onDone }: { job: ServerJobDetail; onClose: 
   else if (v.panelIds.length > 20) errors.panelIds = 'Up to 20 interviewers.';
   if (!v.closingDate) errors.closingDate = 'Choose a closing date.';
   else if (v.closingDate !== job.closingDate && v.closingDate < today) errors.closingDate = 'Choose today or a later date.';
+  if (v.feedbackFormId && !v.feedbackRounds.length) errors.feedbackRounds = 'Tick at least one round, or choose None.';
   const shown = (k: string) => (attempted ? errors[k] : undefined);
 
   // Only what changed goes to the server (left out = unchanged).
@@ -288,6 +414,8 @@ function EditJobForm({ job, onClose, onDone }: { job: ServerJobDetail; onClose: 
   if (!sameSet(v.panelIds, job.panel.map((p) => p.id))) body.panelIds = v.panelIds;
   if (v.referralEligible !== job.referralEligible) body.referralEligible = v.referralEligible;
   if (v.closingDate !== job.closingDate) body.closingDate = v.closingDate;
+  if (v.feedbackFormId !== (job.candidateFeedback.form?.id ?? '')) body.candidateFeedbackFormId = v.feedbackFormId || null;
+  if (v.feedbackFormId && v.feedbackRounds.join() !== job.candidateFeedback.rounds.join()) body.candidateFeedbackRounds = v.feedbackRounds;
   const changed = Object.keys(body).length > 1;
   const passed = job.closingDate < today && v.closingDate === job.closingDate;
 
@@ -370,6 +498,16 @@ function EditJobForm({ job, onClose, onDone }: { job: ServerJobDetail; onClose: 
             <input type="checkbox" checked={v.referralEligible} onChange={(e) => set('referralEligible', e.target.checked)} /> Open to employee referrals
           </label>
         </div>
+        <FeedbackSetting
+          forms={feedback.forms}
+          loadError={feedback.error}
+          formId={v.feedbackFormId}
+          rounds={v.feedbackRounds}
+          kept={job.candidateFeedback.form?.archived ? job.candidateFeedback.form : null}
+          error={shown('feedbackRounds')}
+          onForm={(id) => set('feedbackFormId', id)}
+          onRounds={(x) => set('feedbackRounds', x)}
+        />
       </div>
     </Drawer>
   );

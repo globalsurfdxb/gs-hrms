@@ -1,5 +1,6 @@
 import { api } from '@/lib/api';
 import type { JobStatus } from '@/lib/hiringTypes';
+import type { ServerRound } from '@/lib/candidatesApi';
 import type { PersonRef, Ref } from '@/lib/requisitionsApi';
 
 /* Jobs from the backend (/api/hiring/jobs, /api/hiring/requisitions/:id/job, /api/hiring/recruiters, /api/hiring/people).
@@ -40,11 +41,20 @@ export interface ServerJob {
   referralEligible: boolean;
   /** YYYY-MM-DD */
   closingDate: string;
+  /** Q28 (BR-HIR-059): the form candidates are asked after an interview, and the rounds that ask. form null = none. */
+  candidateFeedback: JobCandidateFeedback;
   status: ServerJobStatus;
   createdBy: PersonRef;
   createdAt: string;
   updatedAt: string;
   viewer: { actions: JobAction[]; canChangeRecruiter: boolean };
+}
+
+export interface JobCandidateFeedback {
+  /** `archived`: the job keeps it, but it cannot be chosen anew. */
+  form: { id: string; name: string; archived: boolean } | null;
+  /** In interview order. */
+  rounds: ServerRound[];
 }
 
 export interface ServerJobDetail extends ServerJob {
@@ -81,6 +91,10 @@ export interface CreateJobBody {
   closingDate: string;
   /** true = OPEN now; false = DRAFT. */
   publish: boolean;
+  /** Left out = the default form (none without a default); null = no feedback asked. */
+  candidateFeedbackFormId?: string | null;
+  /** At least one while a form is set; left out = every round. */
+  candidateFeedbackRounds?: ServerRound[];
 }
 
 /** BR-HIR-048: what can change after creation. Send the updatedAt you read (409 job.changed); left out = unchanged. */
@@ -97,6 +111,10 @@ export interface UpdateJobBody {
   referralEligible?: boolean;
   /** YYYY-MM-DD */
   closingDate?: string;
+  /** null = stop asking. Only a form that is not archived (409 job.invalid_feedback_form). */
+  candidateFeedbackFormId?: string | null;
+  /** At least one while a form is set (job.feedback_rounds_required). */
+  candidateFeedbackRounds?: ServerRound[];
 }
 
 export const JOB_STATUS: Record<ServerJobStatus, JobStatus> = { DRAFT: 'Draft', OPEN: 'Open', ON_HOLD: 'On Hold', CLOSED: 'Closed', FILLED: 'Filled' };

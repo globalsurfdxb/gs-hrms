@@ -17903,3 +17903,7 @@ tbody tr:hover td {
   margin: 0 0 10px;
   padding-left: 20px;
 }
+.cf-rounds {
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  align-content: start;
+}
