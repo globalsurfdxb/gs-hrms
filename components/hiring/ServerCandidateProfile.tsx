@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, EmptyState, Button } from '@/components/ui/Card';
 import { Avatar } from '@/components/ui/Avatar';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ArrowLeftIcon, PeopleIcon, XIcon } from '@/components/icons';
 import { Banner, Hero, OfferBadge, RejectDialog, StageBadge, TEXTAREA_STYLE, fmtDate, money, payUnit, useHiringLocation } from '@/components/hiring/HiringBits';
 import { ApiError, errorMessage } from '@/lib/api';
@@ -47,7 +48,9 @@ import {
    Add) opens once the documents are cleared. The Emails card (ServerCandidateEmails) lists the candidate's emails,
    with send / edit / skip for those waiting and "Write email" (Candidates → Edit); it loads again after each action.
    Once onboarding has created the employee, the offer names them (`employee`) and the header links to their
-   directory record. */
+   directory record. Q10: "Remove data" (viewer.canRemoveData) removes the personal data on the candidate's request,
+   after a confirmation; a removed candidate (removedAt) shows a banner and is read-only (the server sends
+   viewer.canEdit false). */
 
 type CandidateApp = ServerCandidateDetail['applications'][number];
 
@@ -99,6 +102,7 @@ export function ServerCandidateProfile({ id }: { id: string }) {
   const [offerFor, setOfferFor] = useState<CandidateApp | null>(null);
   // The employee onboarding created from one of their offers, as the directory knows them (in the caller's scope).
   const [editingDetails, setEditingDetails] = useState(false);
+  const [removingData, setRemovingData] = useState(false);
   const [note, setNote] = useState('');
   const [tag, setTag] = useState('');
   const [applyJob, setApplyJob] = useState('');
@@ -287,7 +291,7 @@ export function ServerCandidateProfile({ id }: { id: string }) {
       kind: 'note',
       text: (
         <>
-          <b>{n.by.name}</b>: {n.text}
+          <b>{n.by.name}</b>: {n.text || <span className="faint">(removed)</span>}
         </>
       ),
     })),
@@ -338,6 +342,11 @@ export function ServerCandidateProfile({ id }: { id: string }) {
       setNote('');
     });
 
+  const removeData = () => {
+    setRemovingData(false);
+    run(async () => setC(await candidatesApi.removeData(c.id)), 'The candidate’s personal data was removed.');
+  };
+
   const apply = () =>
     run(async () => {
       const d = await candidatesApi.apply(c.id, applyJob);
@@ -361,9 +370,9 @@ export function ServerCandidateProfile({ id }: { id: string }) {
             ))}
           </>
         }
-        meta={[c.currentTitle || 'No current title', c.currentCompany, c.currentCity, c.email, c.phone].filter(Boolean)}
+        meta={c.removedAt ? ['Personal data removed'] : [c.currentTitle || 'No current title', c.currentCompany, c.currentCity, c.email, c.phone].filter(Boolean)}
         actions={
-          canEdit || employeeLink ? (
+          canEdit || employeeLink || c.viewer.canRemoveData ? (
             <>
               {canEdit && (
                 <Button onClick={() => setEditingDetails(true)} title="Correct the name, contact details, experience, salary or source">
@@ -375,6 +384,11 @@ export function ServerCandidateProfile({ id }: { id: string }) {
                   Employee record {employeeLink}
                 </Link>
               )}
+              {c.viewer.canRemoveData && (
+                <Button onClick={() => setRemovingData(true)} disabled={busy} title="Remove the candidate’s personal data on their request">
+                  Remove data
+                </Button>
+              )}
             </>
           ) : undefined
         }
@@ -385,11 +399,31 @@ export function ServerCandidateProfile({ id }: { id: string }) {
           { label: 'Added', value: day(c.createdAt), hint: `by ${c.createdBy.name}` },
         ]}
       />
+      {c.removedAt && (
+        <Banner tone="info">
+          This candidate’s personal data was removed on {day(c.removedAt)} (12 months after the last activity, or on their request). The record stays only so jobs and reports still count their
+          applications; it cannot be changed.
+        </Banner>
+      )}
       {msg && (
         <Banner tone={msg.tone} onClose={() => setMsg(null)}>
           {msg.text}
         </Banner>
       )}
+      <ConfirmDialog
+        open={removingData}
+        title="Remove this candidate’s data?"
+        message={
+          <>
+            {c.name}’s name, contact details, CV, notes, letters and emails are removed now and cannot be brought back. Their applications and offers stay, without their details, so jobs and reports
+            still count them. Use this when the candidate asks; otherwise it happens 12 months after the last activity.
+          </>
+        }
+        confirmLabel="Remove data"
+        danger
+        onConfirm={removeData}
+        onCancel={() => setRemovingData(false)}
+      />
 
       <div className="hm-grid hm-grid-wide">
         <div className="hm-stack">
@@ -461,7 +495,7 @@ export function ServerCandidateProfile({ id }: { id: string }) {
               </div>
               <div className="tx-read">
                 <div className="l">Data consent</div>
-                <div className="v">Given · {day(c.consentGivenAt)}</div>
+                <div className="v">{c.removedAt ? `Data removed · ${day(c.removedAt)}` : `Given · ${day(c.consentGivenAt)} · kept until 12 months after the last activity`}</div>
               </div>
               <div className="tx-read">
                 <div className="l">Tags</div>
@@ -665,7 +699,7 @@ export function ServerCandidateProfile({ id }: { id: string }) {
                 {c.notes.map((n) => (
                   <div key={n.id}>
                     <b>{n.by.name}</b> <small>{stamp(n.at)}</small>
-                    <p>{n.text}</p>
+                    <p>{n.text || <span className="faint">(removed with the candidate’s data)</span>}</p>
                   </div>
                 ))}
               </div>

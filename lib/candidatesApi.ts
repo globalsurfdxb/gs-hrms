@@ -152,7 +152,11 @@ export interface ServerCandidateDetail extends Omit<ServerCandidate, 'applicatio
   applications: (ServerApplicationSummary & { history: StageChange[] })[];
   createdBy: PersonRef;
   updatedAt: string;
-  viewer: { canEdit: boolean; canAddApplication: boolean; canSeeSalary: boolean };
+  /** Q10: when the personal data was removed (12 months after the last activity, or by HR on request); null while
+      kept. A removed candidate is "Removed candidate", read-only, and left out of the list and counts. */
+  removedAt: string | null;
+  /** canRemoveData: "Remove candidate data" (Candidates → Delete and full hiring access, not yet removed). */
+  viewer: { canEdit: boolean; canAddApplication: boolean; canSeeSalary: boolean; canRemoveData: boolean };
 }
 
 /** A candidate's uploaded CV file (BR-HIR-053): one current file, PDF or DOCX. */
@@ -320,4 +324,7 @@ export const candidatesApi = {
   },
   /** Deletes the CV file and clears cvName (Candidates → Edit). */
   removeCv: (id: string) => api<ServerCandidateDetail>('DELETE', `/hiring/candidates/${id}/cv`),
+  /** Q10: removes the candidate's personal data now, on their request (Candidates → Delete and full hiring access). Cannot
+      be undone. 409 candidate.in_process (an application in progress or on hold) / candidate.hired / candidate.removed. */
+  removeData: (id: string) => api<ServerCandidateDetail>('POST', `/hiring/candidates/${id}/remove-data`),
 };
