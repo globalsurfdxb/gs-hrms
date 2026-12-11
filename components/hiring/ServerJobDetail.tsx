@@ -10,6 +10,7 @@ import { Banner, Hero, JobBadge, fmtDate, payUnit } from '@/components/hiring/Hi
 import { ServerEditJobDrawer, ServerRecruiterDrawer, feedbackSummary } from '@/components/hiring/ServerJobForm';
 import { ServerPipeline } from '@/components/hiring/ServerPipeline';
 import { ServerCandidateDrawer } from '@/components/hiring/ServerCandidateForm';
+import { JobFeedbackCard } from '@/components/hiring/FeedbackResults';
 import { ApiError, errorMessage } from '@/lib/api';
 import { todayISO } from '@/lib/dates';
 import { can } from '@/lib/access';
@@ -291,6 +292,9 @@ export function ServerJobDetail({ id }: { id: string }) {
               </Read>
             </div>
           </Card>
+          <div className="cf-span">
+            <JobFeedbackCard jobId={job.id} />
+          </div>
         </div>
       )}
 

@@ -6,6 +6,7 @@ import { Card, CardHeader, EmptyState, Button } from '@/components/ui/Card';
 import { StatStrip } from '@/components/ui/StatStrip';
 import { ClockIcon, DownloadIcon, PeopleIcon, ReportsIcon, StarIcon, UserXIcon } from '@/components/icons';
 import { Banner, HiringHeader, useHiringLocation } from '@/components/hiring/HiringBits';
+import { FeedbackReportSection } from '@/components/hiring/FeedbackResults';
 import { ApiError, errorMessage, saveBlob } from '@/lib/api';
 import { SOURCE_OF, STAGE_OF, type ServerStage } from '@/lib/candidatesApi';
 import { type HiringReport, hiringReportsApi } from '@/lib/hiringReportsApi';
@@ -366,6 +367,10 @@ function Reports({ loc }: { loc: string }) {
                 </div>
               )}
             </Card>
+          </div>
+
+          <div className="row-gap">
+            <FeedbackReportSection loc={loc} recruiterId={recruiterId} jobs={[...new Map(r.recruiters.flatMap((x) => x.jobs).map((j) => [j.id, j])).values()]} />
           </div>
         </>
       )}

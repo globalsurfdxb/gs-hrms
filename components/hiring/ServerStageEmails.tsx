@@ -12,7 +12,7 @@ import { usePermissions } from '@/lib/auth';
 import { type MailRule, type MailTemplate, type RuleMode, mailApi } from '@/lib/mailApi';
 
 /* Operations → Stage emails, from the backend (local development): GET /hiring/mail/rules and PUT /hiring/mail/rules/:key
-   (BR-HIR-038). The 10 events that can email the candidate, each with its template and mode: ASK (a draft waits for the
+   (BR-HIR-038). The events that can email the candidate (15 with the documents and candidate feedback emails), each with its template and mode: ASK (a draft waits for the
    recruiter to send, edit or skip), AUTO (sent at once; a draft if a field is missing) or OFF. Changing one needs
    Operations → Settings → Edit (Q3); the server's warnings say when a template needs values the event does not have. */
 
