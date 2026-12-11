@@ -230,6 +230,10 @@ export interface ApplicationDocuments {
     /** The candidate's link works (only its hash is kept: the link itself is shown once, as `linkUrl`). */
     linkActive: boolean;
     linkIssuedAt: string | null;
+    /** L1: the last day the current link works (14 days from issue, never before the send-by day); null without one. */
+    linkLastDay: string | null;
+    /** L1: the current link passed its last day: request again for a new one. */
+    linkExpired: boolean;
     openedAt: string | null;
     submittedAt: string | null;
     /** The candidate confirmed they want to go ahead. */

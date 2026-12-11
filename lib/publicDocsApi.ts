@@ -38,6 +38,8 @@ export interface DocsLink {
   location: string;
   /** YYYY-MM-DD, shown only. */
   dueDate: string;
+  /** L1: the last day this link works. */
+  linkLastDay: string;
   willing: boolean;
   submittedAt: string | null;
   items: DocsLinkItem[];
