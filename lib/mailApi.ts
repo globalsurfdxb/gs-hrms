@@ -3,7 +3,7 @@ import { api } from '@/lib/api';
 /* Candidate email from the backend (/api/hiring/mail, /api/hiring/candidates/:id/emails): the email an action made
    (a stage email), a candidate's emails, writing one, and sending (as made or edited) or skipping a draft. Templates
    and the sender settings are for full hiring access only (403 otherwise); the rest is scoped like the candidate. The bodies are plain text filled by the server;
-   private links show as markers such as [offer link] and are put back only when the email goes out. Local development
+   private links show as markers such as [offer link] or [feedback link] and are put back only when the email goes out. Local development
    only — see API_ENABLED. */
 
 export type MailStatus = 'DRAFT' | 'QUEUED' | 'SENT' | 'FAILED' | 'SKIPPED';
@@ -33,6 +33,8 @@ export type MailTrigger =
   | 'DOCS_REQUESTED'
   | 'DOCS_NEEDS_CHANGES'
   | 'DOCS_VERIFIED'
+  | 'FEEDBACK_REQUESTED'
+  | 'FEEDBACK_REMINDER'
   | 'MANUAL';
 
 export const TRIGGER_LABEL: Record<MailTrigger, string> = {
@@ -49,6 +51,8 @@ export const TRIGGER_LABEL: Record<MailTrigger, string> = {
   DOCS_REQUESTED: 'Documents requested',
   DOCS_NEEDS_CHANGES: 'Documents sent back',
   DOCS_VERIFIED: 'Documents verified',
+  FEEDBACK_REQUESTED: 'Interview feedback request',
+  FEEDBACK_REMINDER: 'Interview feedback reminder',
   MANUAL: 'Written by hand',
 };
 

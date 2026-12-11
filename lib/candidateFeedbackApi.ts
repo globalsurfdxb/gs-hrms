@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { api, apiText } from '@/lib/api';
 import type { StageMail } from '@/lib/mailApi';
 
 /* Candidate interview feedback from the backend (Q28, INTERVIEW_FEEDBACK_PLAN.md). The candidate's review of their
@@ -224,4 +224,56 @@ export const feedbackRequestsApi = {
   resend: (id: string) => api<FeedbackRequestDetail>('POST', `${REQUESTS}/${id}/resend`),
   /** Interviews → Edit: stop asking; the link stops working. */
   skip: (id: string) => api<FeedbackRequestDetail>('POST', `${REQUESTS}/${id}/skip`),
+};
+
+/* ---------------------------------------------------------------- results (F4; backend B5, BR-HIR-063/066) */
+
+/** Anonymous: no names, never the remarks. Counts are per form version; while a version has fewer than 3 answers its
+    counts are null (`shown` false) — small numbers identify people. */
+export interface FeedbackSummary {
+  requests: number;
+  /** Still OPEN (waiting or expired). */
+  open: number;
+  answered: number;
+  skipped: number;
+  /** Closed when the candidate's data was removed. */
+  closed: number;
+  /** Answered ÷ (requests − skipped), a whole percent; null when nothing is left to answer. */
+  responseRate: number | null;
+  /** Per form version asked, newest first. */
+  versions: {
+    form: { id: string; name: string };
+    versionId: string;
+    version: number;
+    answered: number;
+    shown: boolean;
+    questions: {
+      id: string;
+      position: number;
+      text: string;
+      type: QuestionType;
+      /** Answers that answered it; null while hidden. */
+      answered: number | null;
+      choices: { id: string; text: string; count: number | null }[];
+    }[];
+  }[];
+}
+
+export interface FeedbackResultsQuery {
+  jobId?: string;
+  locationId?: string;
+  recruiterId?: string;
+  formId?: string;
+  /** YYYY-MM-DD, interview days in the location's calendar. */
+  from?: string;
+  to?: string;
+}
+
+export const feedbackResultsApi = {
+  /** Hiring reports + full hiring access (403 otherwise). */
+  summary: (q: FeedbackResultsQuery) => api<FeedbackSummary>('GET', '/hiring/candidate-feedback/summary', undefined, { ...q }),
+  /** Jobs → View: full access, or the job's recruiter or hiring manager (404 otherwise). */
+  job: (jobId: string) => api<FeedbackSummary>('GET', `/hiring/jobs/${jobId}/candidate-feedback`),
+  /** The CSV: one anonymous row per answered request. Audited; at most 10 a minute (429). */
+  export: (q: FeedbackResultsQuery) => apiText('/hiring/candidate-feedback/export', { ...q }),
 };
