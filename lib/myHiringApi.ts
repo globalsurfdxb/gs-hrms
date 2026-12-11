@@ -1,5 +1,5 @@
-import { api } from '@/lib/api';
-import type { ServerExit, ServerRound, ServerStage } from '@/lib/candidatesApi';
+import { api, apiBlob, saveBlob } from '@/lib/api';
+import type { CandidateCv, ServerExit, ServerRound, ServerStage } from '@/lib/candidatesApi';
 import type { ServerInterviewStatus, ServerMode } from '@/lib/interviewsApi';
 import type { PersonRef, Ref } from '@/lib/requisitionsApi';
 
@@ -68,8 +68,10 @@ export interface PanelCandidate {
   noticeDays: number;
   /** Empty when not recorded. */
   visaStatus: string;
-  /** File name only for now. */
+  /** The CV's file name, or null. */
   cvName: string | null;
+  /** The uploaded CV, null when none (a cvName without a file is a name from before CV uploads). */
+  cv: CandidateCv | null;
   /** Empty when none. */
   links: string;
   tags: string[];
@@ -105,4 +107,9 @@ export const myHiringApi = {
   referrals: () => api<MyReferrals>('GET', '/me/referrals'),
   /** 404 unless I am on the panel of one of the candidate's interviews. */
   candidate: (id: string) => api<PanelCandidate>('GET', `/me/candidates/${id}`),
+  /** Saves the CV of a candidate I interview (streamed by the API, audited). */
+  downloadCv: async (id: string, cv: CandidateCv) => {
+    const { blob, filename } = await apiBlob(`/me/candidates/${id}/cv`);
+    saveBlob(blob, filename ?? cv.fileName);
+  },
 };

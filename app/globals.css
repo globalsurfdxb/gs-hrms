@@ -16774,7 +16774,8 @@ tbody tr:hover td {
 /* Upload progress on the server documents page (one request per file). */
 /* Text buttons in the documents panels (HR review, onboarding files): .lnk is styled only in card heads. */
 .dc-panel .lnk,
-.dc-rows .lnk {
+.dc-rows .lnk,
+.cv-field .lnk {
   padding: 0;
   border: 0;
   background: none;
@@ -16784,14 +16785,41 @@ tbody tr:hover td {
   cursor: pointer;
 }
 .dc-panel .lnk:hover,
-.dc-rows .lnk:hover {
+.dc-rows .lnk:hover,
+.cv-field .lnk:hover {
   text-decoration: underline;
 }
 .dc-panel .lnk:disabled,
-.dc-rows .lnk:disabled {
+.dc-rows .lnk:disabled,
+.cv-field .lnk:disabled {
   color: var(--faint);
   cursor: default;
   text-decoration: none;
+}
+/* A candidate's CV (hiring step 7): the file, its size and date, then Replace / Remove. */
+.cv-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.cv-file {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cv-file small {
+  color: var(--faint);
+  font-size: 12px;
+}
+.cv-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
 }
 .dc-progress {
   height: 6px;

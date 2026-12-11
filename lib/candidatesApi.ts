@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { api, apiBlob, saveBlob } from '@/lib/api';
 import type { StageMail } from '@/lib/mailApi';
 import type { Exit, Source, Stage } from '@/lib/hiringTypes';
 import type { PersonRef, Ref } from '@/lib/requisitionsApi';
@@ -140,8 +140,10 @@ export interface ServerCandidateDetail extends Omit<ServerCandidate, 'applicatio
   expectedSalary?: Money | null;
   visaStatus: string;
   referrer: PersonRef | null;
-  /** File name only: no file is stored yet. */
+  /** The CV's file name: the uploaded file's (it follows the file), or a name kept from before CV uploads. */
   cvName: string | null;
+  /** The uploaded CV (BR-HIR-053), null when none: download with candidatesApi.downloadCv. */
+  cv: CandidateCv | null;
   links: string;
   consentGivenAt: string;
   /** Newest first. */
@@ -151,6 +153,14 @@ export interface ServerCandidateDetail extends Omit<ServerCandidate, 'applicatio
   createdBy: PersonRef;
   updatedAt: string;
   viewer: { canEdit: boolean; canAddApplication: boolean; canSeeSalary: boolean };
+}
+
+/** A candidate's uploaded CV file (BR-HIR-053): one current file, PDF or DOCX. */
+export interface CandidateCv {
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedAt: string;
 }
 
 /** BR-HIR-047: correcting a candidate. Send the updatedAt you read; left out = unchanged, null clears an optional field.
@@ -174,6 +184,7 @@ export interface UpdateCandidateBody {
   referrerId?: string | null;
   /** Required with AGENCY. */
   agency?: string | null;
+  /** Only while there is no CV file: with one, the name follows the file (409 candidate.cv_file). */
   cvName?: string | null;
   links?: string | null;
 }
@@ -296,4 +307,17 @@ export const candidatesApi = {
   update: (id: string, body: UpdateCandidateBody) => api<ServerCandidateDetail>('PATCH', `/hiring/candidates/${id}`, body),
   /** Replaces the whole list (at most 20). */
   setTags: (id: string, tags: string[]) => api<ServerCandidateDetail>('PUT', `/hiring/candidates/${id}/tags`, { tags }),
+  /** Upload or replace the CV (Candidates → Edit): PDF or DOCX up to 10 MB, checked by content. The old file is deleted. */
+  uploadCv: (id: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api<ServerCandidateDetail>('POST', `/hiring/candidates/${id}/cv`, form);
+  },
+  /** Saves the CV (streamed by the API, audited). 404 candidate_cv.not_found when there is no file. */
+  downloadCv: async (id: string, cv: CandidateCv) => {
+    const { blob, filename } = await apiBlob(`/hiring/candidates/${id}/cv`);
+    saveBlob(blob, filename ?? cv.fileName);
+  },
+  /** Deletes the CV file and clears cvName (Candidates → Edit). */
+  removeCv: (id: string) => api<ServerCandidateDetail>('DELETE', `/hiring/candidates/${id}/cv`),
 };

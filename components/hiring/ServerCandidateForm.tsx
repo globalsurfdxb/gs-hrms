@@ -6,6 +6,7 @@ import { Drawer } from '@/components/ui/Drawer';
 import { Button } from '@/components/ui/Card';
 import { SearchSelect } from '@/components/ui/SearchSelect';
 import { Fg, TEXTAREA_STYLE, payUnit, useHiringLocation } from '@/components/hiring/HiringBits';
+import { CV_ACCEPT, cvFileProblem, fileSize } from '@/components/hiring/CandidateCv';
 import { ApiError, errorMessage } from '@/lib/api';
 import { can } from '@/lib/access';
 import { useAuth, usePermissions } from '@/lib/auth';
@@ -43,7 +44,6 @@ const blank = (locationId: string) => ({
   source: 'LinkedIn' as Source,
   referrerId: '',
   agency: '',
-  cvName: '',
   links: '',
   tags: '',
   note: '',
@@ -52,7 +52,7 @@ const blank = (locationId: string) => ({
 type Form = ReturnType<typeof blank>;
 
 /** `job`: add to this job (job page); otherwise one is chosen. `applied`: candidate ids already on that job.
-    `onDone` gets the message to show and the candidate's id. */
+    `onDone` gets the message to show, the candidate's id and whether the CV failed to upload (the candidate is saved). */
 export function ServerCandidateDrawer({
   open,
   job,
@@ -64,12 +64,22 @@ export function ServerCandidateDrawer({
   job?: ServerJob;
   applied?: Set<string>;
   onClose: () => void;
-  onDone: (text: string, candidateId: string) => void;
+  onDone: (text: string, candidateId: string, cvFailed?: boolean) => void;
 }) {
   return open ? <CandidateForm key={job?.id ?? 'any'} preset={job} applied={applied ?? new Set()} onClose={onClose} onDone={onDone} /> : null;
 }
 
-function CandidateForm({ preset, applied, onClose, onDone }: { preset?: ServerJob; applied: Set<string>; onClose: () => void; onDone: (text: string, candidateId: string) => void }) {
+function CandidateForm({
+  preset,
+  applied,
+  onClose,
+  onDone,
+}: {
+  preset?: ServerJob;
+  applied: Set<string>;
+  onClose: () => void;
+  onDone: (text: string, candidateId: string, cvFailed?: boolean) => void;
+}) {
   const perms = usePermissions() ?? [];
   const me = useAuth().user?.employeeId;
   const { loc, locations } = useHiringLocation();
@@ -79,6 +89,8 @@ function CandidateForm({ preset, applied, onClose, onDone }: { preset?: ServerJo
   const [serverError, setServerError] = useState('');
   const [people, setPeople] = useState<PickPerson[] | null>(null);
   const [openJobs, setOpenJobs] = useState<ServerJob[] | null>(preset ? [] : null);
+  /** Uploaded right after the candidate is saved (BR-HIR-053). */
+  const [cv, setCv] = useState<File | null>(null);
   const set = <K extends keyof Form>(k: K, val: Form[K]) => setV((p) => ({ ...p, [k]: val }));
 
   // Without a fixed job: the open jobs the caller may add to (their own unless they have full access).
@@ -154,6 +166,8 @@ function CandidateForm({ preset, applied, onClose, onDone }: { preset?: ServerJo
   if (tags.length > 20) errors.tags = 'Use at most 20 tags.';
   else if (tags.some((t) => t.length > 40)) errors.tags = 'Keep each tag to 40 characters.';
   if (!v.consent) errors.consent = 'Confirm the candidate has consented to their data being stored.';
+  const cvProblem = cv ? cvFileProblem(cv) : '';
+  if (cvProblem) errors.cv = cvProblem;
   const shown = (k: string) => (attempted ? errors[k] : undefined);
 
   const doneText = (name: string) => (preset ? `${name} was added to the pipeline at Applied.` : job ? `${name} was added and applied to ${job.title}.` : `${name} was added to the talent pool.`);
@@ -180,7 +194,6 @@ function CandidateForm({ preset, applied, onClose, onDone }: { preset?: ServerJo
       source: SOURCE_CODE[v.source],
       referrerId: v.source === 'Employee Referral' ? v.referrerId : undefined,
       agency: v.source === 'Agency' ? v.agency.trim() : undefined,
-      cvName: opt(v.cvName),
       links: opt(v.links),
       tags,
       note: opt(v.note),
@@ -189,7 +202,16 @@ function CandidateForm({ preset, applied, onClose, onDone }: { preset?: ServerJo
     setBusy(true);
     try {
       const c = await candidatesApi.create(body);
-      onDone(doneText(c.name), c.id);
+      // The candidate is saved either way: a CV that fails to upload can be uploaded again from the profile.
+      let cvNote = '';
+      if (cv) {
+        try {
+          await candidatesApi.uploadCv(c.id, cv);
+        } catch (e) {
+          cvNote = ` The CV was not uploaded (${errorMessage(e)}): upload it again from the candidate's profile.`;
+        }
+      }
+      onDone(doneText(c.name) + cvNote, c.id, !!cvNote);
     } catch (e) {
       setServerError(errorMessage(e));
       // Saved before the check came back: show who it is (only someone the caller may see has an id).
@@ -354,8 +376,8 @@ function CandidateForm({ preset, applied, onClose, onDone }: { preset?: ServerJo
             <input value={v.agency} maxLength={120} onChange={(e) => set('agency', e.target.value)} />
           </Fg>
         )}
-        <Fg label="CV" hint={v.cvName ? 'Only the file name is kept for now.' : 'PDF or Word file.'}>
-          <input type="file" accept=".pdf,.doc,.docx" onChange={(e) => set('cvName', e.target.files?.[0]?.name ?? '')} />
+        <Fg label="CV" hint={cv ? `${cv.name} · ${fileSize(cv.size)}` : 'PDF or DOCX, up to 10 MB.'} error={cvProblem || undefined}>
+          <input type="file" accept={CV_ACCEPT} onChange={(e) => setCv(e.target.files?.[0] ?? null)} />
         </Fg>
         <Fg label="LinkedIn / portfolio">
           <input value={v.links} maxLength={500} onChange={(e) => set('links', e.target.value)} placeholder="linkedin.com/in/…" />
@@ -480,7 +502,7 @@ function EditCandidateForm({ c, onClose, onDone }: { c: ServerCandidateDetail; o
   text('currentCompany');
   text('currentTitle');
   if (!india) text('visaStatus');
-  text('cvName');
+  if (!c.cv) text('cvName');
   text('links');
   if (Number(v.experienceYears) !== c.experienceYears) body.experienceYears = Number(v.experienceYears);
   if (Number(v.noticeDays) !== c.noticeDays) body.noticeDays = Number(v.noticeDays);
@@ -626,9 +648,17 @@ function EditCandidateForm({ c, onClose, onDone }: { c: ServerCandidateDetail; o
             <input value={v.agency} maxLength={120} onChange={(e) => set('agency', e.target.value)} />
           </Fg>
         )}
-        <Fg label="CV file name" hint="Only the file name is kept for now.">
-          <input value={v.cvName} maxLength={255} onChange={(e) => set('cvName', e.target.value)} />
-        </Fg>
+        {c.cv ? (
+          <Fg label="CV" hint="Replace or remove the file on the candidate's profile.">
+            <input value={c.cv.fileName} readOnly disabled />
+          </Fg>
+        ) : (
+          was.cvName && (
+            <Fg label="CV file name" hint="A name from before CV uploads, with no file. Upload the file on the candidate's profile.">
+              <input value={v.cvName} maxLength={255} onChange={(e) => set('cvName', e.target.value)} />
+            </Fg>
+          )
+        )}
         <Fg label="LinkedIn / portfolio">
           <input value={v.links} maxLength={500} onChange={(e) => set('links', e.target.value)} placeholder="linkedin.com/in/…" />
         </Fg>
