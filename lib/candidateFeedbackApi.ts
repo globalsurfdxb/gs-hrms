@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import type { StageMail } from '@/lib/mailApi';
 
 /* Candidate interview feedback from the backend (Q28, INTERVIEW_FEEDBACK_PLAN.md). The candidate's review of their
    interview experience — never the interviewer's scorecard of the candidate. F1: the forms library
@@ -140,4 +141,87 @@ export const candidateFeedbackApi = {
   restore: (id: string, updatedAt: string) => api<FeedbackForm>('POST', `${BASE}/${id}/restore`, { updatedAt }),
   /** Only a form nothing used and not the default (409 candidate_feedback_form.in_use: archive it instead). */
   remove: (id: string) => api<void>('DELETE', `${BASE}/${id}`),
+};
+
+/* ---------------------------------------------------------------- requests (F3; backend B3/B4, BR-HIR-060…064) */
+
+/** OPEN until the candidate answers (ANSWERED), HR stops asking (SKIPPED) or the candidate's data is removed (CLOSED). */
+export type FeedbackRequestStatus = 'OPEN' | 'ANSWERED' | 'SKIPPED' | 'CLOSED';
+/** The status, with an OPEN request past its link's last day shown as EXPIRED. */
+export type FeedbackRequestState = 'WAITING' | 'EXPIRED' | 'ANSWERED' | 'SKIPPED' | 'CLOSED';
+
+export const FEEDBACK_STATE_LABEL: Record<FeedbackRequestState, string> = {
+  WAITING: 'Waiting for the candidate',
+  EXPIRED: 'Link expired',
+  ANSWERED: 'Answered',
+  SKIPPED: 'Not asked',
+  CLOSED: 'Closed',
+};
+
+export interface FeedbackRequest {
+  id: string;
+  status: FeedbackRequestStatus;
+  state: FeedbackRequestState;
+  /** `date` is the local day at the location. */
+  interview: { id: string; round: 'SCREENING_CALL' | 'TECHNICAL' | 'HR' | 'FINAL'; date: string; startsAt: string };
+  /** "Removed candidate" once their data is removed. */
+  candidate: { id: string; name: string };
+  applicationId: string;
+  job: { id: string; code: string; title: string };
+  /** `version`: the version the candidate was asked. */
+  form: { id: string; name: string; version: number };
+  linkIssuedAt: string;
+  /** While OPEN: the link's last day (YYYY-MM-DD). */
+  linkLastDay: string | null;
+  resendCount: number;
+  openedAt: string | null;
+  submittedAt: string | null;
+  skippedAt: string | null;
+  skippedBy: PersonRef | null;
+  /** The remarks were blanked after 12 months. */
+  remarksCleared: boolean;
+  /** Full hiring access only (left out otherwise). */
+  answers?: { questionId: string; choiceIds: string[] }[];
+  remarks?: string | null;
+  viewer: { canResend: boolean; canSkip: boolean; canSeeAnswers: boolean };
+  /** Only on resend: the new link, shown once. */
+  linkUrl?: string;
+  /** Only on resend: the feedback request email it made (a DRAFT while the rule is Ask; null when off). */
+  mail?: StageMail | null;
+}
+
+export interface AskedQuestionText {
+  id: string;
+  text: string;
+  type: QuestionType;
+  required: boolean;
+  minPicks: number | null;
+  maxPicks: number | null;
+  choices: { id: string; text: string }[];
+}
+
+export interface FeedbackRequestDetail extends FeedbackRequest {
+  /** The questions of the version asked, to read the answers against. */
+  questions: AskedQuestionText[];
+  remarksBox: { label: string; maxLength: number };
+}
+
+/** On completing an interview: the request it made, with the link once (null when the job asks none). */
+export interface CompletedFeedbackRequest {
+  id: string;
+  status: FeedbackRequestStatus;
+  linkUrl: string;
+  linkLastDay: string;
+}
+
+const REQUESTS = '/hiring/candidate-feedback/requests';
+
+export const feedbackRequestsApi = {
+  /** Candidates → View, scoped to your jobs. */
+  list: (q: { candidateId?: string; applicationId?: string; interviewId?: string; jobId?: string }) => api<{ items: FeedbackRequest[] }>('GET', REQUESTS, undefined, q),
+  get: (id: string) => api<FeedbackRequestDetail>('GET', `${REQUESTS}/${id}`),
+  /** Interviews → Edit: a new link (the old one stops), until 30 days after the interview. */
+  resend: (id: string) => api<FeedbackRequestDetail>('POST', `${REQUESTS}/${id}/resend`),
+  /** Interviews → Edit: stop asking; the link stops working. */
+  skip: (id: string) => api<FeedbackRequestDetail>('POST', `${REQUESTS}/${id}/skip`),
 };

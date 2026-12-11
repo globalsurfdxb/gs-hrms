@@ -7,6 +7,11 @@ import { StatStrip } from '@/components/ui/StatStrip';
 import { CheckIcon, ClockIcon, PlusIcon, UserIcon } from '@/components/icons';
 import { Banner, HiringHeader, InterviewBadge, TZ_LABEL, fmtDate, useHiringLocation } from '@/components/hiring/HiringBits';
 import { ServerInterviewDrawer } from '@/components/hiring/ServerInterviewForm';
+import { FeedbackLinkOnce } from '@/components/hiring/ServerCandidateFeedback';
+import { useStageMailPrompt } from '@/components/hiring/StageMailPrompt';
+import { Drawer } from '@/components/ui/Drawer';
+import type { CompletedFeedbackRequest } from '@/lib/candidateFeedbackApi';
+import type { StageMail } from '@/lib/mailApi';
 import { errorMessage } from '@/lib/api';
 import { can } from '@/lib/access';
 import { usePermissions } from '@/lib/auth';
@@ -46,6 +51,9 @@ function InterviewList({ loc }: { loc: string }) {
   const [scheduling, setScheduling] = useState(false);
   const [editing, setEditing] = useState<ServerInterview | null>(null);
   const [busy, setBusy] = useState(false);
+  // Q28: completing an interview may ask the candidate for feedback — the link is shown once, then its email.
+  const [asked, setAsked] = useState<{ name: string; round: string; request: CompletedFeedbackRequest; mail: StageMail | null } | null>(null);
+  const mail = useStageMailPrompt();
 
   useEffect(() => {
     let live = true;
@@ -84,8 +92,17 @@ function InterviewList({ loc }: { loc: string }) {
     if (busy) return;
     setBusy(true);
     try {
-      await interviewsApi[action](i.id);
-      refresh(`${i.candidate.name}'s ${ROUND_OF[i.round].toLowerCase()} was ${action === 'complete' ? 'marked completed' : 'cancelled'}.`);
+      let request: CompletedFeedbackRequest | null = null;
+      let made: StageMail | null = null;
+      if (action === 'complete') {
+        const done = await interviewsApi.complete(i.id);
+        request = done.candidateFeedback;
+        made = done.mail;
+      } else await interviewsApi.cancel(i.id);
+      refresh(
+        `${i.candidate.name}'s ${ROUND_OF[i.round].toLowerCase()} was ${action === 'complete' ? 'marked completed' : 'cancelled'}.${request ? ' The candidate is asked for feedback on it.' : ''}`,
+      );
+      if (request) setAsked({ name: i.candidate.name, round: ROUND_OF[i.round], request, mail: made });
     } catch (e) {
       // Someone else may have changed it: show the list as it is now.
       refresh(errorMessage(e), 'warn');
@@ -252,6 +269,36 @@ function InterviewList({ loc }: { loc: string }) {
           </>
         )}
       </Card>
+
+      {asked && (
+        <Drawer
+          open
+          variant="modal"
+          title="Candidate feedback"
+          description={`${asked.name} is asked how the ${asked.round.toLowerCase()} went for them.`}
+          onClose={() => {
+            const m = asked.mail;
+            setAsked(null);
+            mail.prompt(m);
+          }}
+          footer={
+            <Button
+              variant="primary"
+              onClick={() => {
+                const m = asked.mail;
+                setAsked(null);
+                mail.prompt(m);
+              }}
+            >
+              {asked.mail?.status === 'DRAFT' ? 'Next: the email' : 'Done'}
+            </Button>
+          }
+        >
+          <FeedbackLinkOnce linkUrl={asked.request.linkUrl} lastDay={asked.request.linkLastDay} />
+          {!asked.mail && <p className="tx-s faint">No feedback email is made while that stage email is off: send the link yourself.</p>}
+        </Drawer>
+      )}
+      {mail.dialog}
 
       <ServerInterviewDrawer
         open={(scheduling && canAdd) || !!editing}

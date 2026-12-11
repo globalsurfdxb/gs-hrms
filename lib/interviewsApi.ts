@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import type { CompletedFeedbackRequest } from '@/lib/candidateFeedbackApi';
 import type { StageMail } from '@/lib/mailApi';
 import type { InterviewMode, InterviewStatus } from '@/lib/hiringTypes';
 import type { ServerExit, ServerRound, ServerStage } from '@/lib/candidatesApi';
@@ -105,6 +106,9 @@ export const interviewsApi = {
   schedule: (body: ScheduleInterviewBody) => api<ServerInterview>('POST', '/hiring/interviews', body),
   /** Only a scheduled interview of a candidate still in the pipeline. Counts the move. */
   reschedule: (id: string, body: RescheduleInterviewBody) => api<ServerInterview>('PUT', `/hiring/interviews/${id}`, body),
-  complete: (id: string) => api<ServerInterview>('POST', `/hiring/interviews/${id}/complete`),
+  /** Only once it has started (409 interview.not_started). When the job asks for candidate feedback after this round, the
+      request it made with the link shown once, and the feedback request email (Q28). */
+  complete: (id: string) =>
+    api<ServerInterview & { candidateFeedback: CompletedFeedbackRequest | null; mail: StageMail | null }>('POST', `/hiring/interviews/${id}/complete`),
   cancel: (id: string) => api<ServerInterview>('POST', `/hiring/interviews/${id}/cancel`),
 };

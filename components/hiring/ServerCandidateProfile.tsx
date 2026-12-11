@@ -21,6 +21,7 @@ import { CandidateCvField } from '@/components/hiring/CandidateCv';
 import { ServerCandidateEmails } from '@/components/hiring/ServerCandidateEmails';
 import { type ApplicationDocuments, OFFER_STATUS_OF, type ServerOffer, docsLabel, documentsApi, offersApi } from '@/lib/offersApi';
 import { useStageMailPrompt } from '@/components/hiring/StageMailPrompt';
+import { ServerCandidateFeedback } from '@/components/hiring/ServerCandidateFeedback';
 import {
   EXIT_CODE,
   EXIT_OF,
@@ -663,6 +664,18 @@ export function ServerCandidateProfile({ id }: { id: string }) {
                 notify={notify}
               />
             ))}
+
+          {seesCandidates && (
+            <ServerCandidateFeedback
+              candidateId={c.id}
+              onMail={(m) => {
+                // The feedback email a new link made: a DRAFT opens Send / Edit / Skip; the Emails card shows it either way.
+                mail.prompt(m);
+                if (m) setMailTick((n) => n + 1);
+              }}
+              notify={notify}
+            />
+          )}
 
           {seesCandidates && (
             <ServerCandidateEmails

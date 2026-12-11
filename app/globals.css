@@ -17907,3 +17907,9 @@ tbody tr:hover td {
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   align-content: start;
 }
+.cf-remarks-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
