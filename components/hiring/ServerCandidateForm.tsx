@@ -390,7 +390,7 @@ function CandidateForm({
         </Fg>
         <Fg label="Data consent" error={shown('consent')} full>
           <label className="hm-check">
-            <input type="checkbox" checked={v.consent} onChange={(e) => set('consent', e.target.checked)} /> The candidate has consented to Global Surf IT storing and processing their data for recruitment. The date is recorded.
+            <input type="checkbox" checked={v.consent} onChange={(e) => set('consent', e.target.checked)} /> The candidate has consented to Global Surf IT storing and processing their data for recruitment. The date is recorded. Their data is removed 12 months after the last activity once no application is open, or earlier if they ask.
           </label>
         </Fg>
       </div>
