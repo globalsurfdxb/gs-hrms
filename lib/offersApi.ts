@@ -61,6 +61,8 @@ export interface ServerOffer {
   declineReason: string | null;
   /** Set once onboarding creates the employee. */
   employeeId: string | null;
+  /** The employee onboarding created from this offer (BR-HIR-018), for the "Employee record" link. */
+  employee: PersonRef | null;
   createdBy: PersonRef;
   createdAt: string;
   updatedAt: string;

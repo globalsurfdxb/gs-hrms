@@ -260,6 +260,11 @@ function OfferList({ loc }: { loc: string }) {
                           {o.status === 'ACCEPTED' && o.signed && <div className="tx-s faint">E-signed by {o.signed.name}</div>}
                           {o.respondedVia === 'HR' && <div className="tx-s faint">Recorded by HR</div>}
                           {o.status === 'ACCEPTED' && !o.employeeId && <div className="tx-s faint">Ready for onboarding</div>}
+                          {o.employee && (
+                            <div className="tx-s faint">
+                              Joined as {o.employee.employeeCode} · {o.employee.name}
+                            </div>
+                          )}
                           {o.status === 'DECLINED' && o.declineReason && <div className="tx-s faint">“{o.declineReason}”</div>}
                         </td>
                         <td style={{ textAlign: 'right' }}>
