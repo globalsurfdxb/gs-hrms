@@ -17816,3 +17816,90 @@ tbody tr:hover td {
   font-weight: 600;
   cursor: pointer;
 }
+
+/* Candidate feedback forms (Q28 F1): the builder and the form as the candidate answers it. */
+.cf-questions {
+  display: grid;
+  gap: 18px;
+}
+.cf-q {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--card);
+}
+.cf-q[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.cf-q legend {
+  padding: 0 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.cf-q-n {
+  color: var(--muted);
+}
+.cf-q-hint,
+.cf-opt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.cf-q-hint {
+  margin: 2px 0 10px;
+}
+.cf-choices {
+  display: grid;
+  gap: 8px;
+}
+.cf-choice input[type='radio'] {
+  width: auto;
+  margin-top: 2px;
+  flex: none;
+}
+.cf-remarks textarea {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+}
+.cf-builder-q {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+}
+.cf-builder-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.cf-builder-choice {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.cf-builder-choice .fg {
+  flex: 1;
+}
+.cf-preview .hm-sandbox {
+  margin-bottom: 14px;
+}
+.cf-older {
+  margin-top: 14px;
+}
+.cf-older h4 {
+  margin: 0 0 8px;
+}
+.cf-older-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding-left: 20px;
+}
