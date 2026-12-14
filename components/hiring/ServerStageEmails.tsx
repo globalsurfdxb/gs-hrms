@@ -9,10 +9,10 @@ import { Banner } from '@/components/hiring/HiringBits';
 import { errorMessage } from '@/lib/api';
 import { can } from '@/lib/access';
 import { usePermissions } from '@/lib/auth';
-import { type MailRule, type MailTemplate, type RuleMode, mailApi } from '@/lib/mailApi';
+import { type MailRule, type MailTemplate, type RuleMode, mailApi, AUTO_OR_OFF } from '@/lib/mailApi';
 
 /* Operations → Stage emails, from the backend (local development): GET /hiring/mail/rules and PUT /hiring/mail/rules/:key
-   (BR-HIR-038). The events that can email the candidate (15 with the documents and candidate feedback emails), each with its template and mode: ASK (a draft waits for the
+   (BR-HIR-038). The events that can email the candidate (16 with the documents and candidate feedback emails and the careers page confirmation, which is Send automatically or No email only), each with its template and mode: ASK (a draft waits for the
    recruiter to send, edit or skip), AUTO (sent at once; a draft if a field is missing) or OFF. Changing one needs
    Operations → Settings → Edit (Q3); the server's warnings say when a template needs values the event does not have. */
 
@@ -115,7 +115,7 @@ export function ServerStageEmails() {
                       aria-label={`Template for ${r.label}`}
                       onChange={(e) => {
                         const id = e.target.value || null;
-                        void change(r, { templateId: id, mode: id ? (r.mode === 'OFF' ? 'ASK' : r.mode) : 'OFF' });
+                        void change(r, { templateId: id, mode: id ? (r.mode === 'OFF' ? (AUTO_OR_OFF.has(r.key) ? 'AUTO' : 'ASK') : r.mode) : 'OFF' });
                       }}
                     >
                       <option value="">No email</option>
@@ -135,7 +135,7 @@ export function ServerStageEmails() {
                   </td>
                   <td>
                     <select value={r.mode} disabled={!canEdit || !r.template || saving !== null} aria-label={`How ${r.label} is sent`} onChange={(e) => void change(r, { templateId: r.template?.id ?? null, mode: e.target.value as RuleMode })}>
-                      {MODES.map((m) => (
+                      {MODES.filter((m) => m.id !== 'ASK' || !AUTO_OR_OFF.has(r.key)).map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.label}
                         </option>

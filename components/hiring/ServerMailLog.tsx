@@ -234,7 +234,7 @@ export function ServerMailLog() {
               }}
             >
               <option value="">Anything</option>
-              {(Object.keys(TRIGGER_LABEL) as MailTrigger[]).map((t) => (
+              {(Object.keys(TRIGGER_LABEL) as MailTrigger[]).filter((t) => t !== 'APPLICATION_RECEIVED').map((t) => (
                 <option key={t} value={t}>
                   {TRIGGER_LABEL[t]}
                 </option>

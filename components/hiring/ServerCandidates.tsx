@@ -14,6 +14,7 @@ import { can } from '@/lib/access';
 import { usePermissions } from '@/lib/auth';
 import { EXITS, Exit, SOURCES, STAGES, Source, Stage } from '@/lib/hiringTypes';
 import { type ServerJob, jobsApi } from '@/lib/jobsApi';
+import { inboundApi } from '@/lib/inboundApi';
 import { type CandidateListQuery, type CandidateSummary, EXIT_CODE, EXIT_OF, SOURCE_CODE, SOURCE_OF, STAGE_CODE, STAGE_OF, type ServerCandidate, candidatesApi } from '@/lib/candidatesApi';
 
 /* The Candidates page from the backend (local development). The same screen as app/hiring/candidates/page.tsx, but
@@ -57,6 +58,8 @@ function CandidateList({ loc }: { loc: string }) {
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);
   const [adding, setAdding] = useState(params.get('add') === '1');
+  /** New careers page applications waiting in the inbox (Q29 F2); null while unknown. */
+  const [inboxNew, setInboxNew] = useState<number | null>(null);
   /** Saved, but the CV did not upload: say so here instead of opening the profile. */
   const [cvFailed, setCvFailed] = useState<{ text: string; id: string } | null>(null);
 
@@ -117,6 +120,17 @@ function CandidateList({ loc }: { loc: string }) {
     };
   }, [loc, seesJobs]);
 
+  useEffect(() => {
+    let live = true;
+    inboundApi
+      .list({ status: 'NEW', page: 1, pageSize: 1 })
+      .then((r) => live && setInboxNew(r.total))
+      .catch(() => live && setInboxNew(null));
+    return () => {
+      live = false;
+    };
+  }, [reload]);
+
   const filtered = !!needle || jobId !== 'All' || stage !== 'All' || source !== 'All';
   const lastPage = rows ? Math.max(1, Math.ceil(rows.total / PAGE_SIZE)) : 1;
   const closeAdd = () => {
@@ -130,11 +144,16 @@ function CandidateList({ loc }: { loc: string }) {
         title="Candidates"
         description="Everyone in the talent database for this location. A candidate can apply to more than one job."
         actions={
-          canAdd ? (
-            <Button variant="primary" onClick={() => setAdding(true)}>
-              <PlusIcon /> Add candidate
-            </Button>
-          ) : undefined
+          <>
+            <Link href="/hiring/candidates/inbox" className="btn ghost">
+              Careers inbox{inboxNew ? ` (${inboxNew} new)` : ''}
+            </Link>
+            {canAdd && (
+              <Button variant="primary" onClick={() => setAdding(true)}>
+                <PlusIcon /> Add candidate
+              </Button>
+            )}
+          </>
         }
       />
       {cvFailed && (

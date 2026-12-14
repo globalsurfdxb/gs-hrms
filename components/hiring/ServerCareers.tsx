@@ -5,13 +5,15 @@ import Link from 'next/link';
 import { CareersFrame } from '@/components/hiring/Careers';
 import { fmtDate } from '@/components/hiring/HiringBits';
 import { ApiError, errorMessage } from '@/lib/api';
-import { type CareersJob, type CareersJobSummary, careersApi } from '@/lib/careersApi';
+import { type CareersJob, type CareersJobSummary, TURNSTILE_SITE_KEY, careersApi } from '@/lib/careersApi';
+import { ServerApplyForm } from '@/components/hiring/ServerApplyForm';
 import { daysBetween, todayISO } from '@/lib/dates';
 import { EMPLOYMENT } from '@/lib/requisitionsApi';
 
 /* The careers pages from the backend (Q29 F1, BR-HIR-067), as app/careers/page.tsx and app/careers/[code]/page.tsx in
    the demo build. Public, no sign-in: the open jobs HR left listed, public fields only. Job boards link to
-   /careers/<code>. The online apply form comes with B2/F2; until then the job page says how to apply by email. */
+   /careers/<code>. The online apply form (F2) shows while the backend says applyOpen and a Turnstile site key is set;
+   otherwise the job page says how to apply by email. */
 
 const ACCENTS = ['#2f6fd6', '#7a4bd0', '#0e8fa8', '#1f9d63', '#c6851b', '#d5493f'];
 const accentOf = (dept: string) => ACCENTS[[...dept].reduce((n, c) => n + c.charCodeAt(0), 0) % ACCENTS.length];
@@ -305,8 +307,8 @@ function Missing() {
   );
 }
 
-/** One open role. Job boards link here (?src=<board> is kept for the apply form, F2). */
-export function ServerCareersJob({ code }: { code: string }) {
+/** One open role. Job boards link here; ?src=<board> goes with the application as its source. */
+export function ServerCareersJob({ code, src = null }: { code: string; src?: string | null }) {
   const [job, setJob] = useState<CareersJob | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState('');
@@ -357,6 +359,8 @@ export function ServerCareersJob({ code }: { code: string }) {
   const sentences = lines.length === 1 ? (lines[0].match(/[^.!?]+[.!?]+(?:\s|$)/g) ?? []).map((x) => x.trim()).filter(Boolean) : [];
   const duties = lines.length > 1 ? lines : sentences.length >= 3 ? sentences : lines;
   const daysLeft = daysBetween(todayISO(), job.closingDate);
+  // The form needs the backend's scanner and bot check (applyOpen) and this site's Turnstile key.
+  const online = job.applyOpen && !!TURNSTILE_SITE_KEY;
   const others = (jobs ?? [])
     .filter((j) => j.code !== job.code)
     .sort((a, b) => Number(b.department.name === job.department.name) - Number(a.department.name === job.department.name))
@@ -402,7 +406,7 @@ export function ServerCareersJob({ code }: { code: string }) {
               </div>
               <div className="cr3-hero-cta">
                 <a href="#apply" className="cr2-btn primary">
-                  How to apply
+                  {online ? 'Apply now' : 'How to apply'}
                 </a>
                 <button type="button" className="cr2-btn ghost" onClick={share}>
                   {copied ? 'Link copied' : 'Copy link'}
@@ -500,13 +504,19 @@ export function ServerCareersJob({ code }: { code: string }) {
             )}
           </section>
 
-          <section className="cr3-sec cr-anchor" id="apply">
-            <h2>How to apply</h2>
-            <p className="cr3-lead">
-              Online applications open soon. Until then, email your CV to <a href={`mailto:${HR_MAIL}?subject=${encodeURIComponent(`${job.code} ${job.title}`)}`}>{HR_MAIL}</a> with{' '}
-              <b>{job.code}</b> in the subject, by {fmtDate(job.closingDate)}.
-            </p>
-          </section>
+          {online ? (
+            <div id="apply" className="cr-anchor">
+              <ServerApplyForm job={job} src={src} />
+            </div>
+          ) : (
+            <section className="cr3-sec cr-anchor" id="apply">
+              <h2>How to apply</h2>
+              <p className="cr3-lead">
+                Online applications open soon. Until then, email your CV to <a href={`mailto:${HR_MAIL}?subject=${encodeURIComponent(`${job.code} ${job.title}`)}`}>{HR_MAIL}</a> with{' '}
+                <b>{job.code}</b> in the subject, by {fmtDate(job.closingDate)}.
+              </p>
+            </section>
+          )}
         </div>
 
         <aside className="cr3-aside" aria-label="Apply and share">
@@ -514,7 +524,7 @@ export function ServerCareersJob({ code }: { code: string }) {
             <h3>Ready to apply?</h3>
             <p className={daysLeft <= 7 ? 'warn' : ''}>{daysLeft <= 0 ? 'Closes today' : daysLeft === 1 ? '1 day left to apply' : `${daysLeft} days left to apply`}</p>
             <a href="#apply" className="cr2-btn primary">
-              How to apply
+              {online ? 'Apply for this role' : 'How to apply'}
             </a>
           </div>
 
