@@ -13546,6 +13546,11 @@ html:has(.cr-page) {
   background: #f6f8fc;
   border: 1px solid #e6eaf4;
 }
+/* The Cloudflare Turnstile bot check (Q29 F2). */
+.ap-bot {
+  margin-top: 14px;
+  min-height: 65px;
+}
 .ap-submit {
   width: 100%;
   margin-top: 18px !important;
@@ -17988,4 +17993,39 @@ tbody tr:hover td {
   color: var(--muted);
   font-size: 12px;
   font-weight: 400;
+}
+
+/* Careers inbox (Q29 F2). */
+.ci-tabs {
+  display: inline-flex;
+  gap: 6px;
+}
+.ci-open {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.ci-open:hover,
+.ci-open:focus-visible {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.ci-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 12px 0 0;
+}
+.ci-dl dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ci-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }

@@ -35,7 +35,9 @@ export type MailTrigger =
   | 'DOCS_VERIFIED'
   | 'FEEDBACK_REQUESTED'
   | 'FEEDBACK_REMINDER'
-  | 'MANUAL';
+  | 'MANUAL'
+  /** Q29 B2c: the careers page confirmation — a rule only; no message in the log has it. */
+  | 'APPLICATION_RECEIVED';
 
 export const TRIGGER_LABEL: Record<MailTrigger, string> = {
   APPLIED: 'Applied',
@@ -54,7 +56,12 @@ export const TRIGGER_LABEL: Record<MailTrigger, string> = {
   FEEDBACK_REQUESTED: 'Interview feedback request',
   FEEDBACK_REMINDER: 'Interview feedback reminder',
   MANUAL: 'Written by hand',
+  APPLICATION_RECEIVED: 'Careers page application received',
 };
+
+/** Q29 B2c: the careers page confirmation goes to someone who is not a candidate yet, so it cannot wait as a draft —
+    Send automatically or No email only (the server refuses ASK). */
+export const AUTO_OR_OFF: ReadonlySet<RuleKey> = new Set<RuleKey>(['APPLICATION_RECEIVED']);
 
 export const MAIL_STATUS_LABEL: Record<MailStatus, string> = { DRAFT: 'Waiting to send', QUEUED: 'Sending', SENT: 'Sent', FAILED: 'Failed', SKIPPED: 'Skipped' };
 

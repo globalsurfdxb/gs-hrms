@@ -37,6 +37,8 @@ export function hiringLevelFor(role: Role, perms: string[] | null): HiringLevel 
 export function hiringPageAllowed(path: string, perms: string[]): boolean {
   const full = hiringLevelFor('Employee', perms) === 'full';
   const has = (id: string) => can(perms, id);
+  // The careers inbox (Q29 F2): Candidates → View, as the server checks.
+  if (path === '/hiring/candidates/inbox') return has(HIRING_FEATURES.candidates);
   // An interviewer may open the profile of a candidate they are assigned to (the server checks the assignment).
   if (/^\/hiring\/candidates\/[^/]+$/.test(path)) return true;
   if (path === '/hiring' || path === '/hiring/dashboard') return hiringLevelFor('Employee', perms) !== 'none';
