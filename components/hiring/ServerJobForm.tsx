@@ -38,6 +38,21 @@ function usePeople() {
 }
 
 /** Picks several employees: a search box to add, chips to remove. `known` names people already chosen. */
+/** Q29 (BR-HIR-067): the job on the public careers page while it is open and before its closing date. What it shows
+    there is public: title, company, department, location, type, experience, description, skills and qualifications —
+    never the budget or any names. */
+function CareersSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="hm-check">
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        Show on careers page
+        <small className="hm-check-hint">While the job is open, anyone can see its title, description, skills and requirements there. Never the budget or names.</small>
+      </span>
+    </label>
+  );
+}
+
 export function ServerPanelPicker({ people, value, onChange, known = [], label = 'Add panel member…' }: { people: PickPerson[] | null; value: string[]; onChange: (v: string[]) => void; known?: { id: string; name: string }[]; label?: string }) {
   const options = (people ?? []).filter((p) => !value.includes(p.id)).map(option);
   const nameOf = (id: string) => people?.find((p) => p.id === id)?.name ?? known.find((p) => p.id === id)?.name ?? '…';
@@ -192,6 +207,7 @@ function JobForm({ requisition: r, onClose, onDone }: { requisition: ServerRequi
     panelIds: [r.hiringManager.id],
     recruiterId: '',
     referralEligible: true,
+    listed: true,
     closingDate: addDays(todayISO(), 30),
     publish: true,
     feedbackFormId: SERVER_DEFAULT,
@@ -242,6 +258,7 @@ function JobForm({ requisition: r, onClose, onDone }: { requisition: ServerRequi
           panelIds: v.panelIds,
           ...(!handOver && { recruiterId: v.recruiterId }),
           referralEligible: v.referralEligible,
+          listed: v.listed,
           closingDate: v.closingDate,
           publish: v.publish,
           // Left out while the forms could not be read: the server then uses the default form.
@@ -341,6 +358,7 @@ function JobForm({ requisition: r, onClose, onDone }: { requisition: ServerRequi
           <label className="hm-check">
             <input type="checkbox" checked={v.referralEligible} onChange={(e) => set('referralEligible', e.target.checked)} /> Open to employee referrals
           </label>
+          <CareersSwitch on={v.listed} onChange={(x) => set('listed', x)} />
           <label className="hm-check">
             <input type="checkbox" checked={v.publish} onChange={(e) => set('publish', e.target.checked)} /> Open for applications now
           </label>
@@ -374,6 +392,7 @@ function EditJobForm({ job, onClose, onDone }: { job: ServerJobDetail; onClose: 
     qualifications: job.qualifications,
     panelIds: job.panel.map((p) => p.id),
     referralEligible: job.referralEligible,
+    listed: job.listed,
     closingDate: job.closingDate,
     feedbackFormId: job.candidateFeedback.form?.id ?? '',
     feedbackRounds: job.candidateFeedback.rounds.length ? job.candidateFeedback.rounds : ROUNDS,
@@ -413,6 +432,7 @@ function EditJobForm({ job, onClose, onDone }: { job: ServerJobDetail; onClose: 
   if (v.qualifications.trim() !== job.qualifications) body.qualifications = v.qualifications.trim();
   if (!sameSet(v.panelIds, job.panel.map((p) => p.id))) body.panelIds = v.panelIds;
   if (v.referralEligible !== job.referralEligible) body.referralEligible = v.referralEligible;
+  if (v.listed !== job.listed) body.listed = v.listed;
   if (v.closingDate !== job.closingDate) body.closingDate = v.closingDate;
   if (v.feedbackFormId !== (job.candidateFeedback.form?.id ?? '')) body.candidateFeedbackFormId = v.feedbackFormId || null;
   if (v.feedbackFormId && v.feedbackRounds.join() !== job.candidateFeedback.rounds.join()) body.candidateFeedbackRounds = v.feedbackRounds;
@@ -497,6 +517,7 @@ function EditJobForm({ job, onClose, onDone }: { job: ServerJobDetail; onClose: 
           <label className="hm-check">
             <input type="checkbox" checked={v.referralEligible} onChange={(e) => set('referralEligible', e.target.checked)} /> Open to employee referrals
           </label>
+          <CareersSwitch on={v.listed} onChange={(x) => set('listed', x)} />
         </div>
         <FeedbackSetting
           forms={feedback.forms}

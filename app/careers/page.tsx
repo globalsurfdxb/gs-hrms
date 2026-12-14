@@ -8,11 +8,11 @@ import { COMPANIES } from '@/lib/data';
 import { daysSince, useHiring } from '@/lib/hiringStore';
 import { Job } from '@/lib/hiringTypes';
 import { API_ENABLED } from '@/lib/api';
-import { PublicUnavailable } from '@/components/hiring/PublicUnavailable';
+import { ServerCareersPage } from '@/components/hiring/ServerCareers';
 
-/** Demo only: the backend has no public careers pages. */
+/** The open roles: from the backend (Q29, BR-HIR-067), or the demo store. */
 export default function CareersPage() {
-  return API_ENABLED ? <PublicUnavailable title="Careers" /> : <LocalCareersPage />;
+  return API_ENABLED ? <ServerCareersPage /> : <LocalCareersPage />;
 }
 
 const placeOf = (j: Job) => (j.location === 'Kochi' ? 'Kochi, India' : 'Dubai, UAE');

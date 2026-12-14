@@ -17981,3 +17981,11 @@ tbody tr:hover td {
     display: none;
   }
 }
+
+/* careers page switch on the job form (Q29 F1) */
+.hm-check-hint {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
