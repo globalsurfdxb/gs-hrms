@@ -23,6 +23,22 @@ import { EMPLOYMENT, amount } from '@/lib/requisitionsApi';
    from `viewer.canChangeRecruiter` (BR-HIR-021), so the screen does not repeat the rules. The Pipeline tab needs
    Candidates → View; Add candidate needs Candidates → Add and an open job. The History tab lists the job's own changes. */
 
+/** Q29 (BR-HIR-067): whether the job is on the public careers page now, with a link to it. The server decides the
+    closing day in the job's location; this uses the browser's day, so it can differ for a few hours around midnight. */
+function CareersLine({ job }: { job: JobData }) {
+  if (!job.listed) return <>Not shown</>;
+  if (job.status !== 'OPEN') return <>Listed: shown while the job is open</>;
+  if (job.closingDate < todayISO()) return <>Listed: the closing date has passed</>;
+  return (
+    <>
+      Shown ·{' '}
+      <a href={`/careers/${job.code}`} target="_blank" rel="noopener noreferrer" className="lnk">
+        View on the careers page
+      </a>
+    </>
+  );
+}
+
 const Read = ({ l, children }: { l: string; children: React.ReactNode }) => (
   <div className="tx-read">
     <div className="l">{l}</div>
@@ -285,6 +301,9 @@ export function ServerJobDetail({ id }: { id: string }) {
               </Read>
               <Read l="Interview panel">{job.panel.map((p) => p.name).join(', ') || '—'}</Read>
               <Read l="Employee referrals">{job.referralEligible ? 'Open to referrals' : 'Not eligible'}</Read>
+              <Read l="Careers page">
+                <CareersLine job={job} />
+              </Read>
               <Read l="Closing date">{fmtDate(job.closingDate)}</Read>
               <Read l="Candidate feedback">{feedbackSummary(job.candidateFeedback)}</Read>
               <Read l="Created">

@@ -39,6 +39,8 @@ export interface ServerJob {
   /** Everyone who applied, and those still in the pipeline (not exited, not hired). */
   candidates: { active: number; total: number };
   referralEligible: boolean;
+  /** Q29 (BR-HIR-067): shown on the public careers page while OPEN and before the closing date. Off for jobs made before it. */
+  listed: boolean;
   /** YYYY-MM-DD */
   closingDate: string;
   /** Q28 (BR-HIR-059): the form candidates are asked after an interview, and the rounds that ask. form null = none. */
@@ -87,6 +89,8 @@ export interface CreateJobBody {
   /** Leave out when the job is handed to the TA Manager. */
   recruiterId?: string;
   referralEligible: boolean;
+  /** Left out = shown on the careers page (D3). */
+  listed?: boolean;
   /** YYYY-MM-DD */
   closingDate: string;
   /** true = OPEN now; false = DRAFT. */
@@ -109,6 +113,7 @@ export interface UpdateJobBody {
   /** The whole panel. */
   panelIds?: string[];
   referralEligible?: boolean;
+  listed?: boolean;
   /** YYYY-MM-DD */
   closingDate?: string;
   /** null = stop asking. Only a form that is not archived (409 job.invalid_feedback_form). */

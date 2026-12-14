@@ -10,11 +10,16 @@ import { daysBetween, todayISO } from '@/lib/dates';
 import { daysSince, useHiring } from '@/lib/hiringStore';
 import { Job } from '@/lib/hiringTypes';
 import { API_ENABLED } from '@/lib/api';
-import { PublicUnavailable } from '@/components/hiring/PublicUnavailable';
+import { ServerCareersJob } from '@/components/hiring/ServerCareers';
 
-/** Demo only: the backend has no public careers pages. */
+/** One open role: from the backend (Q29, BR-HIR-067), or the demo store with its apply form. */
 export default function CareersJobPage() {
-  return API_ENABLED ? <PublicUnavailable title="Careers" /> : <LocalCareersJobPage />;
+  return API_ENABLED ? <ServerCareersJobRoute /> : <LocalCareersJobPage />;
+}
+
+function ServerCareersJobRoute() {
+  const { code } = useParams<{ code: string }>();
+  return <ServerCareersJob key={code} code={decodeURIComponent(code)} />;
 }
 
 const placeOf = (j: Job) => (j.location === 'Kochi' ? 'Kochi, India' : 'Dubai, United Arab Emirates');
