@@ -7,6 +7,7 @@ import { StatStrip } from '@/components/ui/StatStrip';
 import { ChevronRightIcon, ClockIcon, FileTextIcon, InboxIcon, JoinIcon, PeopleIcon, PlusIcon, ReportsIcon, StarIcon } from '@/components/icons';
 import { Banner, HiringHeader, InterviewBadge, StageBadge, fmtDate, useHiringLocation } from '@/components/hiring/HiringBits';
 import { type InterviewTarget, ServerInterviewDrawer } from '@/components/hiring/ServerInterviewForm';
+import { TakeDownCard } from '@/components/hiring/ServerJobPostings';
 import { ApiError, errorMessage } from '@/lib/api';
 import { can } from '@/lib/access';
 import { usePermissions } from '@/lib/auth';
@@ -247,6 +248,8 @@ function Dashboard({ loc }: { loc: string }) {
               </Card>
             )}
           </div>
+
+          {jobs && <TakeDownCard />}
 
           {pipeline && (
             <Card>
