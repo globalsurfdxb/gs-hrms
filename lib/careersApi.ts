@@ -1,4 +1,5 @@
 import { ApiError } from '@/lib/api';
+import { CAREERS_CONSENT_VERSION } from '@/lib/careersPrivacy';
 import type { EMPLOYMENT } from '@/lib/requisitionsApi';
 
 type ServerEmploymentType = keyof typeof EMPLOYMENT;
@@ -36,10 +37,8 @@ export interface CareersJob extends CareersJobSummary {
   applyOpen: boolean;
 }
 
-/** The privacy notice and consent text the form shows, and its version — sent with every application. The backend
-    refuses any other version (400 careers.consent_outdated). Change the text and the version together, in step with
-    CAREERS_CONSENT_VERSION in the backend (Legal's text, JOB_DISTRIBUTION_PLAN.md). */
-export const CAREERS_CONSENT_VERSION = '2026-12-14';
+/** The privacy notice's version, sent with every application (lib/careersPrivacy.ts). */
+export { CAREERS_CONSENT_VERSION };
 
 /** What the backend takes (BR-HIR-068). */
 export const CAREERS_CV_TYPES = ['.pdf', '.docx'];
