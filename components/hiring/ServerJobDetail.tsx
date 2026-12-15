@@ -11,6 +11,7 @@ import { ServerEditJobDrawer, ServerRecruiterDrawer, feedbackSummary } from '@/c
 import { ServerPipeline } from '@/components/hiring/ServerPipeline';
 import { ServerCandidateDrawer } from '@/components/hiring/ServerCandidateForm';
 import { JobFeedbackCard } from '@/components/hiring/FeedbackResults';
+import { JobPostingsCard } from '@/components/hiring/ServerJobPostings';
 import { ApiError, errorMessage } from '@/lib/api';
 import { todayISO } from '@/lib/dates';
 import { can } from '@/lib/access';
@@ -311,6 +312,9 @@ export function ServerJobDetail({ id }: { id: string }) {
               </Read>
             </div>
           </Card>
+          <div className="cf-span">
+            <JobPostingsCard job={job} canEdit={canEditJob} notify={notify} />
+          </div>
           <div className="cf-span">
             <JobFeedbackCard jobId={job.id} />
           </div>
