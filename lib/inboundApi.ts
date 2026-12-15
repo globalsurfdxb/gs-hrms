@@ -8,7 +8,9 @@ import type { ServerSource } from '@/lib/candidatesApi';
    unchanged. Discarded and accepted ones are deleted 30 days after the decision (BR-HIR-071). */
 
 export type InboundStatus = 'NEW' | 'ACCEPTED' | 'DISCARDED';
-export type CvScan = 'PENDING' | 'CLEAN' | 'INFECTED';
+/** NOT_SCANNED: taken while the backend has no virus scanner (accepted risk until the move to Azure, 2026-12-15) —
+    HR can open and accept it, with a warning. */
+export type CvScan = 'PENDING' | 'CLEAN' | 'INFECTED' | 'NOT_SCANNED';
 
 export interface InboundApplication {
   id: string;

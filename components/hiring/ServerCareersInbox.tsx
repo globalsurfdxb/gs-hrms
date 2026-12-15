@@ -31,7 +31,10 @@ const SCAN: Record<CvScan, { label: string; tone: string }> = {
   PENDING: { label: 'Being checked', tone: 'b-pending' },
   CLEAN: { label: 'Checked', tone: 'b-active' },
   INFECTED: { label: 'Virus found — deleted', tone: 'b-expired' },
+  NOT_SCANNED: { label: 'Not scanned', tone: 'b-soon' },
 };
+/** The CV can be opened and the application accepted: checked clean, or taken without a scan (no scanner yet). */
+const cvUsable = (scan: CvScan) => scan === 'CLEAN' || scan === 'NOT_SCANNED';
 const day = (iso: string) => fmtDate(new Date(iso).toLocaleDateString('en-CA'));
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -307,7 +310,7 @@ function InboundDrawer({
         <Button variant="ghost" onClick={() => setConfirmDiscard(true)} disabled={!!busy}>
           Discard
         </Button>
-        <Button variant="primary" onClick={() => void run('accept')} disabled={!!busy || a.cv.scan !== 'CLEAN' || !!a.match?.alreadyOnJob}>
+        <Button variant="primary" onClick={() => void run('accept')} disabled={!!busy || !cvUsable(a.cv.scan) || !!a.match?.alreadyOnJob}>
           {busy === 'accept' ? 'Accepting…' : a.match?.candidateId ? 'Add to the job' : 'Accept as candidate'}
         </Button>
       </>
@@ -339,6 +342,9 @@ function InboundDrawer({
       )}
       {isNew && a.cv.scan === 'PENDING' && <Banner>The CV is being checked for viruses. You can open and accept it once the check is done.</Banner>}
       {isNew && a.cv.scan === 'INFECTED' && <Banner tone="warn">A virus was found in the CV and the file was deleted. This application cannot be accepted — discard it.</Banner>}
+      {a.cv.scan === 'NOT_SCANNED' && (
+        <Banner tone="warn">This CV was not checked for viruses: there is no virus scanner yet. Open it only on a work computer with up-to-date antivirus, and never enable macros or editing.</Banner>
+      )}
 
       <dl className="ci-dl">
         <dt>Email</dt>
@@ -360,7 +366,7 @@ function InboundDrawer({
         <dt>CV</dt>
         <dd>
           {a.cv.fileName} <span className="faint">({kb(a.cv.sizeBytes)})</span> <ScanBadge scan={a.cv.scan} />
-          {a.cv.scan === 'CLEAN' && (
+          {cvUsable(a.cv.scan) && (
             <div style={{ marginTop: 6 }}>
               <button type="button" className="btn sm ghost" onClick={() => void downloadCv()} disabled={!!busy}>
                 {busy === 'cv' ? 'Downloading…' : 'Download CV'}
