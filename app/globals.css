@@ -18029,3 +18029,49 @@ tbody tr:hover td {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* Careers privacy notice (/careers/privacy) */
+.cp-notice {
+  line-height: 1.6;
+  color: var(--text);
+}
+.cp-notice h1 {
+  font-size: 28px;
+  margin: 0 0 4px;
+}
+.cp-notice h2 {
+  font-size: 18px;
+  margin: 28px 0 8px;
+}
+.cp-notice .cp-date {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0 0 18px;
+}
+.cp-notice ul {
+  padding-left: 20px;
+  margin: 6px 0 10px;
+}
+.cp-notice a {
+  color: var(--primary);
+}
+.cp-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 12px;
+  font-size: 14px;
+}
+.cp-table th,
+.cp-table td {
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+.cp-table th {
+  background: var(--bg);
+}
+.cr-foot-legal a {
+  color: inherit;
+  text-decoration: underline;
+}

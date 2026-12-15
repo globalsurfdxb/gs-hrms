@@ -6,15 +6,15 @@ import { Fg, TEXTAREA_STYLE } from '@/components/hiring/HiringBits';
 import { ApiError, errorMessage } from '@/lib/api';
 import { CAREERS_CV_MAX_BYTES, CAREERS_CV_TYPES, CAREERS_MESSAGE_MAX, type CareersJob, TURNSTILE_SITE_KEY, careersApi } from '@/lib/careersApi';
 import { EMAIL_RE } from '@/lib/options';
-import { ENTITY_NAME } from '@/lib/org';
+import { CAREERS_PRIVACY_PATH } from '@/lib/careersPrivacy';
 
 /* The careers page's apply form, sent to the backend (Q29 F2, BR-HIR-068). Shown only while the job page says
    applyOpen and a Turnstile site key is set (ServerCareersJob decides). What the person sends waits in HR's careers
    inbox; it is not a candidate until HR accepts it. The answer is always the same "Thank you" — never whether they
    applied before. The CV is checked for viruses before anyone can open it.
 
-   The consent wording below is the placeholder until Legal's privacy notice and consent text are in
-   (JOB_DISTRIBUTION_PLAN.md); it goes with CAREERS_CONSENT_VERSION. */
+   The consent wording goes with the privacy notice and CAREERS_CONSENT_VERSION (lib/careersPrivacy.ts): change them
+   together. */
 
 interface Turnstile {
   render: (el: HTMLElement, opts: Record<string, unknown>) => string;
@@ -253,8 +253,12 @@ export function ServerApplyForm({ job, src }: { job: CareersJob; src: string | n
         <label className="hm-check">
           <input type="checkbox" checked={v.consent} onChange={(e) => set('consent', e.target.checked)} />
           <span>
-            I agree to {ENTITY_NAME} storing and processing my details and CV to consider me for this role. If my application is not taken forward it is deleted; if it is, my details are kept for
-            up to 12 months after the last contact.
+            I have read the{' '}
+            <a href={CAREERS_PRIVACY_PATH} target="_blank" rel="noopener noreferrer">
+              privacy notice
+            </a>{' '}
+            and agree that the Global Surf company hiring for this job may store and use the details and CV I send here to consider me for this job. I understand that if my application is
+            not taken forward, it is deleted within the periods the notice sets out, and that I can ask for my details to be deleted at any time.
           </span>
         </label>
         {shown('consent') && <div className="tx-err">{shown('consent')}</div>}

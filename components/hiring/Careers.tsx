@@ -6,6 +6,7 @@ import { EMPLOYEES } from '@/lib/data';
 import { todayISO } from '@/lib/dates';
 import { EMAIL_RE } from '@/lib/options';
 import { ENTITY_NAME } from '@/lib/org';
+import { CAREERS_PRIVACY_PATH } from '@/lib/careersPrivacy';
 import { GS_LOGO } from '@/lib/brandAssets';
 import { Fg, TEXTAREA_STYLE } from '@/components/hiring/HiringBits';
 import { Actor, addCandidate, applyToJob, findDuplicates, getHiring } from '@/lib/hiringStore';
@@ -106,7 +107,8 @@ export function CareersFrame({ children, foot, title = 'Careers', hero, wide, la
           </div>
         </div>
         <div className="cr-foot-legal">
-          {foot ?? `${ENTITY_NAME} · We store your details only to consider you for this and similar roles, and you can ask us to remove them at any time.`}
+          {foot ?? `${ENTITY_NAME} · We store your details only to consider you for this and similar roles, and you can ask us to remove them at any time.`}{' '}
+          <Link href={CAREERS_PRIVACY_PATH}>Privacy notice</Link>
         </div>
       </footer>
     </div>
