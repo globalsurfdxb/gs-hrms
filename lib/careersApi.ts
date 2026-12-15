@@ -9,7 +9,8 @@ type ServerEmploymentType = keyof typeof EMPLOYMENT;
    is not shown (unlisted, not open, past its closing date) is the same 404 careers.job_not_found as an unknown code.
 
    Applying (Q29 F2, BR-HIR-068): multipart to /api/public/careers/<code>/apply with the Cloudflare Turnstile token in
-   X-Turnstile-Token. Open only while the job page says applyOpen (the backend has a malware scanner and the bot check).
+   X-Turnstile-Token. Open only while the job page says applyOpen (the backend has the bot check and a malware scanner — or, until the
+   move to Azure, takes CVs unscanned).
    Every accepted request gets the same 202 — the answer never says whether someone applied before. */
 
 export interface CareersJobSummary {
@@ -33,7 +34,8 @@ export interface CareersJob extends CareersJobSummary {
   description: string;
   skills: string[];
   qualifications: string;
-  /** The apply form is open: the backend has a malware scanner and the bot check. Otherwise apply by email. */
+  /** The apply form is open: the backend has the bot check (and a malware scanner, or accepts unscanned CVs until the
+      move to Azure). Otherwise apply by email. */
   applyOpen: boolean;
 }
 

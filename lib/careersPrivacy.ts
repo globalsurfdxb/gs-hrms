@@ -6,7 +6,12 @@
    2026-12-15: interim text, written from what the system does, with the recommended answers to the points left to
    Legal ("Careers privacy notice and consent text — draft for Legal"). Replace it with Legal's approved text and a
    new version date once it comes. The deletion periods below are built into the backend (BR-HIR-055, BR-HIR-071):
-   change the code first if they change. */
+   change the code first if they change.
+
+   The notice promises no virus check: until the move to Azure the backend may take CVs unscanned (accepted risk,
+   2026-12-15). Once a scanner runs again, add the check back (a purpose, How we protect it, the deletion row for a CV
+   that failed it) with a new version. No one had applied online under 2026-12-15 before this wording, so it kept that
+   version. */
 
 export const CAREERS_CONSENT_VERSION = '2026-12-15';
 

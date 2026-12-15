@@ -11,7 +11,8 @@ import { CAREERS_PRIVACY_PATH } from '@/lib/careersPrivacy';
 /* The careers page's apply form, sent to the backend (Q29 F2, BR-HIR-068). Shown only while the job page says
    applyOpen and a Turnstile site key is set (ServerCareersJob decides). What the person sends waits in HR's careers
    inbox; it is not a candidate until HR accepts it. The answer is always the same "Thank you" — never whether they
-   applied before. The CV is checked for viruses before anyone can open it.
+   applied before. The CV is checked for viruses before anyone can open it while the backend has a scanner; until the
+   move to Azure it may be taken unscanned (accepted risk, 2026-12-15), and the privacy notice says no more than that.
 
    The consent wording goes with the privacy notice and CAREERS_CONSENT_VERSION (lib/careersPrivacy.ts): change them
    together. */

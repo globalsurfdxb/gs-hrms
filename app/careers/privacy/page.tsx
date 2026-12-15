@@ -60,7 +60,6 @@ export default function CareersPrivacyPage() {
         <ul>
           <li>To consider you for the job you applied for, and to contact you about it.</li>
           <li>If we take your application forward, to consider you for other suitable roles while we keep your details. Tell us if you do not want this.</li>
-          <li>To check your CV for viruses before anyone opens it.</li>
           <li>To protect the careers page from spam and abuse.</li>
           <li>To keep a record that you agreed to this notice.</li>
         </ul>
@@ -94,7 +93,7 @@ export default function CareersPrivacyPage() {
           </li>
           <li>an email delivery service, which sends our emails to you.</li>
         </ul>
-        <p>The virus check on your CV runs on our own systems; your CV is not sent to an outside virus-scanning service.</p>
+        <p>Your CV is not sent to an outside virus-scanning service.</p>
         <p>
           This means your details are stored and processed outside the UAE and India, mainly in the United States. Each provider is bound by contract to keep your details secure and confidential and
           to use them only to provide its service to us.
@@ -102,7 +101,7 @@ export default function CareersPrivacyPage() {
 
         <h2>How we protect it</h2>
         <p>
-          Your CV is checked for viruses before anyone can open it, and a CV that fails the check is never opened. Only people with access to recruitment in our system can see applications, and
+          We accept your CV only as a PDF or Word file, checked by its content. Only people with access to recruitment in our system can see applications, and
           each person sees only what their role allows. Files are never shared through public links, and we keep a record of who opened or changed an application.
         </p>
 
@@ -125,10 +124,6 @@ export default function CareersPrivacyPage() {
             <tr>
               <td>We had not decided when the job closed</td>
               <td>6 months after the job closed</td>
-            </tr>
-            <tr>
-              <td>Your CV failed the virus check</td>
-              <td>30 days after you applied</td>
             </tr>
             <tr>
               <td>We took it forward</td>
