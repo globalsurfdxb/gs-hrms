@@ -35,6 +35,11 @@ reached only by the backend, never by this app.
 On the backend, `APP_ORIGIN` must be this site's address (e.g. `https://gs-hrms.vercel.app`). A build with
 `HRMS_API=on` but no https `HRMS_API_URL` fails on purpose.
 
+**Visitor IPs** (`proxy.ts`): set `FRONTEND_PROXY_SECRET` on Vercel (Production, server-only — never `NEXT_PUBLIC_`)
+to the same value as the backend's `FRONTEND_PROXY_SECRET`. Every forwarded `/api` call then carries it in
+`X-HRMS-Proxy-Secret`, and the backend takes the visitor's address from Vercel's `X-Real-IP` (audit log, rate limits,
+the Turnstile check). Without it the backend sees Vercel's address. Leave it unset locally and on previews.
+
 **Careers apply form** (job distribution F2): `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is the Cloudflare Turnstile site key
 (public; read at build time). Without it — or while the backend has no malware scanner and Turnstile secret — the job
 page keeps "How to apply" by email. Locally, Cloudflare's test key `1x00000000000000000000AA` always passes (with the
