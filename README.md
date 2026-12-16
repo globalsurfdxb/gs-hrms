@@ -37,8 +37,8 @@ On the backend, `APP_ORIGIN` must be this site's address (e.g. `https://gs-hrms.
 
 **Visitor IPs** (`proxy.ts`): set `FRONTEND_PROXY_SECRET` on Vercel (Production, server-only — never `NEXT_PUBLIC_`)
 to the same value as the backend's `FRONTEND_PROXY_SECRET`. Every forwarded `/api` call then carries it in
-`X-HRMS-Proxy-Secret`, and the backend takes the visitor's address from Vercel's `X-Real-IP` (audit log, rate limits,
-the Turnstile check). Without it the backend sees Vercel's address. Leave it unset locally and on previews.
+`X-HRMS-Proxy-Secret`, with the visitor's address (Vercel's `X-Real-IP` as the proxy sees it) in `X-HRMS-Client-IP`,
+and the backend takes the visitor's address from there (audit log, rate limits, the Turnstile check). Without it the backend sees Vercel's address. Leave it unset locally and on previews.
 
 **Careers apply form** (job distribution F2): `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is the Cloudflare Turnstile site key
 (public; read at build time). Without it — or while the backend has no malware scanner and Turnstile secret — the job
