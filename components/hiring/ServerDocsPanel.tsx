@@ -338,7 +338,7 @@ export function ServerDocsPanel({
             {req.status === 'WAIVED' && req.waived && (
               <div className="note-box">
                 <div>
-                  <b>Document check skipped</b> by {req.waived.by.name}: {req.waived.reason}. The offer can be created.
+                  <b>Document check skipped</b> by {req.waived.by.name}: {req.waived.reason.replace(/[.!?]+$/, '')}. The offer can be created.
                   {v.canReopen && (
                     <div style={{ marginTop: 8 }}>
                       <Button size="sm" variant="ghost" onClick={() => void reopen()} disabled={busy}>

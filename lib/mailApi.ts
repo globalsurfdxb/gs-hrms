@@ -231,7 +231,8 @@ export const mailApi = {
   log: (query: { q?: string; status?: MailStatus; trigger?: MailTrigger; page: number; pageSize: number }) =>
     api<{ items: MailMessage[]; total: number; page: number; pageSize: number }>('GET', '/hiring/mail/messages', undefined, query),
   /** Drafts and failed emails waiting for HR, oldest first; scoped to your own jobs without full access. */
-  outbox: async () => (await api<{ items: MailMessage[] }>('GET', '/hiring/mail/outbox')).items,
+  /** The oldest 200 waiting emails; `total` counts all of them (more than items = not all shown). */
+  outbox: () => api<{ items: MailMessage[]; total: number }>('GET', '/hiring/mail/outbox'),
   /** The profile's Emails card, newest first (at most 100). Candidates → View; interviewers do not see them. */
   forCandidate: async (candidateId: string) => (await api<{ items: MailMessage[] }>('GET', `/hiring/candidates/${candidateId}/emails`)).items,
   /** Email the candidate (Candidates → Edit). The server fills the {{fields}}; queued at once. */
