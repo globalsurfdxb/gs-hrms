@@ -30,6 +30,8 @@ export function ServerMailLog() {
   const canEdit = can(perms, 'hiring:recruiting:candidates', 'edit');
   const [view, setView] = useState<'outbox' | 'log'>('outbox');
   const [outbox, setOutbox] = useState<MailMessage[] | null>(null);
+  // Waiting emails beyond the oldest 200 the server returns: shown as a count, reached by sending or skipping older ones.
+  const [notShown, setNotShown] = useState(0);
   const [log, setLog] = useState<{ items: MailMessage[]; total: number } | null>(null);
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
@@ -56,7 +58,11 @@ export function ServerMailLog() {
     let live = true;
     mailApi
       .outbox()
-      .then((o) => live && setOutbox(o))
+      .then((o) => {
+        if (!live) return;
+        setOutbox(o.items);
+        setNotShown(Math.max(0, o.total - o.items.length));
+      })
       .catch((e) => live && setLoadError(errorMessage(e)));
     return () => {
       live = false;
@@ -190,7 +196,7 @@ export function ServerMailLog() {
 
       <div className="tbar" style={{ padding: 0, marginBottom: 12 }}>
         <button type="button" className={`chip ${view === 'outbox' ? 'tx-chip-on' : ''}`} onClick={() => setView('outbox')}>
-          Waiting to send{outbox ? ` (${outbox.length})` : ''}
+          Waiting to send{outbox ? ` (${outbox.length + notShown})` : ''}
         </button>
         <button type="button" className={`chip ${view === 'log' ? 'tx-chip-on' : ''}`} onClick={() => setView('log')}>
           All emails
@@ -199,7 +205,7 @@ export function ServerMailLog() {
 
       {view === 'outbox' ? (
         <Card>
-          <CardHeader title="Waiting to send" sub={outbox ? `${outbox.length} email${outbox.length === 1 ? '' : 's'}, oldest first` : 'Loading…'} />
+          <CardHeader title="Waiting to send" sub={outbox ? (notShown ? `${outbox.length + notShown} emails, oldest first: showing the oldest ${outbox.length}. Send or skip some, then reload, to see the rest.` : `${outbox.length} email${outbox.length === 1 ? '' : 's'}, oldest first`) : 'Loading…'} />
           {outbox && !outbox.length ? <EmptyState icon={<HistoryIcon />} title="Nothing waiting" description="Stage emails set to “Ask me first”, emails with a field missing and emails that failed appear here." /> : table(outbox ?? [], true)}
         </Card>
       ) : (

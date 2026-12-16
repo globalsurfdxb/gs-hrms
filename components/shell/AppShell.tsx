@@ -24,8 +24,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const back = hubBackFor(pathname);
   const auth = useAuth();
   const isLogin = pathname === '/login';
-  // The careers pages are public: anyone with a job link can read the role and apply, without signing in.
-  const isPublic = pathname === '/careers' || pathname.startsWith('/careers/') || pathname.startsWith('/offer/') || pathname.startsWith('/onboarding/form/');
+  // Public pages, no sign-in: the careers pages (read a role and apply), and the candidate's private links — the offer
+  // and pre-offer documents (/offer/…), the interview feedback form (/feedback/<token>) and the onboarding form.
+  const isPublic =
+    pathname === '/careers' ||
+    pathname.startsWith('/careers/') ||
+    pathname.startsWith('/offer/') ||
+    pathname.startsWith('/feedback/') ||
+    pathname.startsWith('/onboarding/form/');
   const bare = isLogin || isPublic;
 
   useEffect(() => {
