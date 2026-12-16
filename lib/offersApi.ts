@@ -173,7 +173,9 @@ export const offersApi = {
   send: (id: string) => api<ServerOfferSent>('POST', `/hiring/offers/${id}/send`),
   /** BR-HIR-052: a new expiry date for a SENT or EXPIRED offer. Re-issues it: the letter is prepared again with the
       date, sent with a new link (the earlier one stops working) and the Offer sent email is made again. */
-  extend: (id: string, expiryDate: string) => api<ServerOfferSent>('POST', `/hiring/offers/${id}/extend`, { expiryDate }),
+  /** replaceEditedLetter: HR agreed to replace a hand-edited letter with the template (BR-HIR-052). */
+  extend: (id: string, expiryDate: string, replaceEditedLetter = false) =>
+    api<ServerOfferSent>('POST', `/hiring/offers/${id}/extend`, replaceEditedLetter ? { expiryDate, replaceEditedLetter } : { expiryDate }),
   /** SENT → DRAFT; the candidate's link stops working. */
   withdrawLink: (id: string) => api<ServerOfferDetail>('POST', `/hiring/offers/${id}/withdraw-link`),
   /** HR records the candidate's answer on a SENT offer. Accepting hires; declining withdraws the candidate. */
