@@ -153,11 +153,17 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
   const extendMax = o.joiningDate.slice(0, 10);
   const extendProblem = !extendTo ? 'Choose the new expiry date.' : extendTo < extendMin ? `Choose ${fmtDate(extendMin)} or later.` : extendTo > extendMax ? 'The offer must expire on or before the joining date.' : '';
 
+  // BR-HIR-052: extending prepares the letter again from the template, so ask before replacing HR's hand edits.
+  const openExtend = () => {
+    if (o.letterEdited && !window.confirm('This letter was edited for this candidate. Extending prepares it again from the template with the new date, replacing the text you edited. Continue?')) return;
+    setExtendTo(extendTo ?? '');
+  };
+
   const extend = async () => {
     if (!extendTo || extendProblem || busy) return;
     setBusy(true);
     try {
-      const r = await offersApi.extend(o.id, extendTo);
+      const r = await offersApi.extend(o.id, extendTo, o.letterEdited);
       setO(r);
       onChanged(r);
       setError('');
@@ -213,6 +219,12 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
               <p className="tx-s">
                 The letter is prepared again from the template with the new date and sent with a new link. The candidate&apos;s current link stops working, they download the new letter before answering, and the Offer sent email is made again.
               </p>
+              {o.letterEdited && (
+                <div className="note-box hm-warn" role="status">
+                  <WarnIcon />
+                  <div>This letter was edited for this candidate. Extending replaces those changes with the template.</div>
+                </div>
+              )}
               <label className="tx-s" style={{ display: 'grid', gap: 4, maxWidth: 220 }}>
                 New expiry date
                 <input type="date" value={extendTo} min={extendMin} max={extendMax} onChange={(e) => setExtendTo(e.target.value)} disabled={busy} />
@@ -236,7 +248,7 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
               <WarnIcon />
               <div>
                 <b>Expired</b> — the candidate did not answer by {fmtDate(o.expiryDate)}. If they answered by phone or email,
-                record it. To give them more time, {allows('EXTEND') ? 'extend the offer: it goes out again with a new date and link' : 'withdraw the link, prepare the letter again and send it (an edited letter is not extended automatically)'}. Otherwise withdraw the link to take them out of the pipeline.
+                record it. To give them more time, extend the offer: it goes out again with a new date and link. Otherwise withdraw the link to take them out of the pipeline.
               </div>
             </div>
           )}
@@ -519,7 +531,7 @@ function Workspace({ offerId, onClose, onChanged, notify }: { offerId: string; o
           </Button>
         )}
         {allows('EXTEND') && (
-          <Button variant={o.status === 'EXPIRED' ? 'primary' : undefined} onClick={() => setExtendTo(extendTo ?? '')} disabled={busy || editing || extendTo !== null}>
+          <Button variant={o.status === 'EXPIRED' ? 'primary' : undefined} onClick={openExtend} disabled={busy || editing || extendTo !== null}>
             Extend expiry
           </Button>
         )}
