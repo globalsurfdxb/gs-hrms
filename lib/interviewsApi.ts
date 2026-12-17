@@ -12,7 +12,8 @@ import type { PersonRef, Ref } from '@/lib/requisitionsApi';
 export type ServerMode = 'IN_PERSON' | 'TEAMS' | 'PHONE';
 export type ServerInterviewStatus = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
 /** upcoming = scheduled and not yet over (soonest first); past = the rest (latest first). */
-export type InterviewWhen = 'upcoming' | 'past' | 'all';
+/** awaiting = still scheduled but already over: waiting for Mark done or Cancel. */
+export type InterviewWhen = 'upcoming' | 'awaiting' | 'past' | 'all';
 
 export const MODE_OF: Record<ServerMode, InterviewMode> = { IN_PERSON: 'In-person', TEAMS: 'Teams', PHONE: 'Phone' };
 export const STATUS_OF: Record<ServerInterviewStatus, InterviewStatus> = { SCHEDULED: 'Scheduled', COMPLETED: 'Completed', CANCELLED: 'Cancelled' };
@@ -59,6 +60,8 @@ export interface InterviewSummary {
   thisWeek: number;
   /** Scheduled and not yet over. */
   upcoming: number;
+  /** Still scheduled but already over: nobody marked it done or cancelled it yet. */
+  awaitingOutcome: number;
   completed: number;
 }
 

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, EmptyState } from '@/components/ui/Card';
 import { HistoryIcon } from '@/components/icons';
-import { empName, fmtDate, fmtDateTime } from '@/components/hiring/HiringBits';
+import { empName, fmtDate, fmtTime, localDay } from '@/components/hiring/HiringBits';
 import { appsForJob, candById, interviewsForApp, useHiring } from '@/lib/hiringStore';
 import { useHiringMail } from '@/lib/hiringMail';
 import { Job } from '@/lib/hiringTypes';
@@ -97,7 +97,7 @@ export function JobHistory({ job }: { job: Job }) {
   const shown = entries.filter((e) => kind === 'all' || e.kind === kind);
   const count = (k: Kind) => entries.filter((e) => e.kind === k).length;
   // Group by day so a long history stays readable.
-  const days = [...new Set(shown.map((e) => e.at.slice(0, 10)))];
+  const days = [...new Set(shown.map((e) => localDay(e.at)))];
 
   return (
     <Card>
@@ -120,14 +120,14 @@ export function JobHistory({ job }: { job: Job }) {
             <section key={d}>
               <h4>{fmtDate(d)}</h4>
               {shown
-                .filter((e) => e.at.slice(0, 10) === d)
+                .filter((e) => localDay(e.at) === d)
                 .map((e) => (
                   <div key={e.id} className="hm-feed-row">
                     <span className={`dotm ${e.kind}`} />
                     <div>
                       {e.text}
                       <small>
-                        {e.by} · {fmtDateTime(e.at).split(', ')[1]}
+                        {e.by} · {fmtTime(e.at)}
                       </small>
                     </div>
                     <span className="hm-hist-k">{KIND_LABEL[e.kind]}</span>

@@ -116,7 +116,7 @@ export function ServerMailSettings() {
             <Fg label="Sender address" required error={shown('fromAddress')} hint="Must be an address the mail account may send from.">
               <input type="email" value={v.fromAddress} onChange={(e) => setV({ ...v, fromAddress: e.target.value })} />
             </Fg>
-            <Fg label="Email signature" hint="Plain text. Put under templated emails when they are written." full>
+            <Fg label="Email signature" hint="Plain text, added under every templated email. The built-in templates already end with a sign-off (&quot;Kind regards&quot;, the recruiter and the company), so leave this empty unless you want extra lines such as a phone number or a legal footer." full>
               <textarea rows={4} maxLength={1000} value={v.signature} onChange={(e) => setV({ ...v, signature: e.target.value })} style={TEXTAREA_STYLE} />
             </Fg>
           </div>

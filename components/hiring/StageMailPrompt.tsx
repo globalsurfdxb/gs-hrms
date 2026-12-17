@@ -12,7 +12,7 @@ import { type MailMessage, type StageMail, mailApi } from '@/lib/mailApi';
 
 /* After an action that emails the candidate (a move, an exit, an interview scheduled or moved — HIRING_PLAN §3.4), the
    server answers with the email it made. A DRAFT (the stage email is set to "Ask me first", or a field is missing)
-   opens here: Send, Edit and send, Skip, or Later (it stays in "Waiting to send" and on the candidate's Emails tab).
+   opens here: Send, Edit and send, Skip, or Later (it stays in "Waiting to send" and in the Emails card on the candidate's page).
    The action itself is already saved — there is no "cancel change": skip the email, or move the candidate back.
    Sending needs Candidates → Edit, as the server checks; without it the email waits for the hiring team. */
 
@@ -103,7 +103,7 @@ function StageMailDialog({ mail, onClose, onDecided }: { mail: StageMail; onClos
         <Link href="/hiring/operations/mail-log" className="lnk">
           Waiting to send
         </Link>{' '}
-        and on the candidate&apos;s Emails tab.
+        and in the Emails card on the candidate&apos;s page.
       </p>
       {!canSend && <p className="tx-s">Sending it needs permission to edit candidates; the hiring team will see it waiting.</p>}
       {loadError && <div className="tx-err">The email could not be loaded: {loadError}</div>}

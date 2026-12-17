@@ -6,7 +6,7 @@ import { Card, CardHeader, EmptyState, Button } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DateField } from '@/components/ui/DateField';
 import { ArrowLeftIcon, HistoryIcon, JoinIcon, PlusIcon, WarnIcon } from '@/components/icons';
-import { Banner, Hero, JobBadge, fmtDate, payUnit } from '@/components/hiring/HiringBits';
+import { Banner, Hero, JobBadge, fmtDate, fmtTime, localDay, payUnit } from '@/components/hiring/HiringBits';
 import { ServerEditJobDrawer, ServerRecruiterDrawer, feedbackSummary } from '@/components/hiring/ServerJobForm';
 import { ServerPipeline } from '@/components/hiring/ServerPipeline';
 import { ServerCandidateDrawer } from '@/components/hiring/ServerCandidateForm';
@@ -60,8 +60,6 @@ const NotFound = () => (
   </div>
 );
 
-const localDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA');
-const localTime = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
 export function ServerJobDetail({ id }: { id: string }) {
   const [job, setJob] = useState<JobData | null>(null);
@@ -256,7 +254,7 @@ export function ServerJobDetail({ id }: { id: string }) {
                         <div>
                           {h.text}
                           <small>
-                            {h.by === 'system' ? 'System (automatic)' : h.by} · {localTime(h.at)}
+                            {h.by === 'system' ? 'System (automatic)' : h.by} · {fmtTime(h.at)}
                           </small>
                         </div>
                         <span className="hm-hist-k">Job</span>

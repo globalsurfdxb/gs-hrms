@@ -47,12 +47,24 @@ export const money = (n: number | undefined, cur: string) => (n === undefined ||
 /** UAE pay is quoted per month and India's per year. */
 export const payUnit = (cur: string) => (cur === 'INR' ? 'per year' : 'per month');
 
+/* Dates come two ways: a calendar day ("2026-12-26": joining, closing, expiry) is shown as it is; a moment
+   ("2026-12-16T20:30:00.000Z": when something happened) is stored in UTC and shown in the viewer's own time, so a
+   Dubai evening is not shown 4 hours early or on the day before. */
+const isMoment = (iso: string) => iso.length > 10;
+const asDate = (iso: string) => (isMoment(iso) ? new Date(iso) : new Date(`${iso}T00:00:00`));
 export const fmtDate = (iso?: string) => {
   if (!iso) return '—';
-  const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const d = asDate(iso);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
-export const fmtDateTime = (iso: string) => `${fmtDate(iso)}, ${iso.slice(11, 16)}`;
+/** The time of a moment in the viewer's own time, e.g. "20:30". */
+export const fmtTime = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+};
+export const fmtDateTime = (iso: string) => `${fmtDate(iso)}, ${fmtTime(iso)}`;
+/** The viewer's own calendar day of a moment, "YYYY-MM-DD" (for grouping a feed by day). */
+export const localDay = (iso: string) => (isMoment(iso) ? new Date(iso).toLocaleDateString('en-CA') : iso);
 
 export const TZ_LABEL: Record<string, string> = { Dubai: 'Asia/Dubai (GST)', Kochi: 'Asia/Kolkata (IST)' };
 
@@ -93,7 +105,17 @@ export function StageBadge({ stage, exit }: { stage: Stage; exit?: Exit }) {
 /** A labelled form field with an inline error. */
 export function Fg({ label, required, error, hint, full, children }: { label: string; required?: boolean; error?: string; hint?: string; full?: boolean; children: React.ReactNode }) {
   const errId = useId();
+  const fieldId = useId();
   const box = useRef<HTMLDivElement>(null);
+  const labelRef = useRef<HTMLLabelElement>(null);
+  // Tie the label to the field inside (screen readers read it as the field's name, and a click on it focuses the
+  // field). The field is whatever the caller passed, so it gets an id here when it has none of its own.
+  useEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea');
+    if (!el || !labelRef.current) return;
+    if (!el.id) el.id = fieldId;
+    labelRef.current.htmlFor = el.id;
+  });
   useEffect(() => {
     const el = box.current?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea');
     if (!el) return;
@@ -107,7 +129,7 @@ export function Fg({ label, required, error, hint, full, children }: { label: st
   }, [error, errId]);
   return (
     <div ref={box} className={`fg ${full ? 'full' : ''}`}>
-      <label>
+      <label ref={labelRef}>
         {label} {required && <span className="req">*</span>}
       </label>
       {children}
