@@ -327,11 +327,11 @@ function JobForm({ requisition: r, onClose, onDone }: { requisition: ServerRequi
             <p className="sb">{loadError ? '—' : 'Loading…'}</p>
           </Fg>
         ) : handOver && pool.taManager ? (
-          <Fg label="Recruiter" hint="The job goes to the Talent Acquisition Manager, who chooses the recruiter once it is created." full>
+          <Fg label="Recruiter" hint="The job goes to the Talent Acquisition Manager, who is its recruiter until they choose someone from their team." full>
             <div className="hm-scope">
               <strong>{pool.taManager.name}</strong>
               <span>Talent Acquisition Manager</span>
-              <span>chooses the recruiter</span>
+              <span>recruiter until they choose another</span>
             </div>
           </Fg>
         ) : (
