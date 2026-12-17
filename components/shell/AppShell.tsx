@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { ArrowLeftIcon } from '@/components/icons';
 import { clearStaleHub, hubBackFor } from '@/lib/hubBack';
 import { trackModule } from '@/lib/lastModule';
-import { useAuth } from '@/lib/auth';
+import { refreshSession, useAuth } from '@/lib/auth';
+import { isPublicPath } from '@/lib/publicPaths';
 import { usePathname, useRouter } from 'next/navigation';
 import { Rail } from './Rail';
 import { TopBar } from './TopBar';
@@ -24,20 +25,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const back = hubBackFor(pathname);
   const auth = useAuth();
   const isLogin = pathname === '/login';
-  // Public pages, no sign-in: the careers pages (read a role and apply), and the candidate's private links — the offer
-  // and pre-offer documents (/offer/…), the interview feedback form (/feedback/<token>) and the onboarding form.
-  const isPublic =
-    pathname === '/careers' ||
-    pathname.startsWith('/careers/') ||
-    pathname.startsWith('/offer/') ||
-    pathname.startsWith('/feedback/') ||
-    pathname.startsWith('/onboarding/form/');
-  const bare = isLogin || isPublic;
+  const bare = isLogin || isPublicPath(pathname);
 
   useEffect(() => {
     clearStaleHub(pathname);
     trackModule(pathname);
   }, [pathname]);
+
+  // A public page never asks who is signed in (lib/auth.ts), so leaving one for a signed-in page asks now.
+  useEffect(() => {
+    if (auth.status === 'loading' && !bare) void refreshSession();
+  }, [auth.status, bare]);
 
   useEffect(() => {
     if (auth.status === 'out' && !bare) router.replace(`/login?next=${encodeURIComponent(pathname)}`);

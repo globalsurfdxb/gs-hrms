@@ -4,6 +4,7 @@ import { Employee, Role } from '@/lib/types';
 import { chosenRole, logAudit } from '@/lib/employeeStore';
 import { SYSTEM_ROLES, buildCatalog, defaultGrants } from '@/lib/access';
 import { API_ENABLED, api, ApiError, onUnauthorized } from '@/lib/api';
+import { isPublicPath } from '@/lib/publicPaths';
 
 /* The signed-in person comes from the backend session (httpOnly cookie): GET /api/auth/me on load, POST
    /api/auth/dev/password-login to sign in (development: the seeded demo accounts only), POST /api/auth/logout to sign
@@ -87,9 +88,11 @@ onUnauthorized(() => {
   if (state.status === 'in') set(OUT);
 });
 
+/* A public page (careers, the candidate's links) never asks: a visitor has no session, so the answer would only be a
+   401 in their console. The session stays "loading" there, and AppShell asks once a signed-in page opens. */
 const subscribe = (cb: () => void) => {
   listeners.add(cb);
-  if (state.status === 'loading') void refreshSession();
+  if (state.status === 'loading' && !isPublicPath(window.location.pathname)) void refreshSession();
   return () => listeners.delete(cb);
 };
 

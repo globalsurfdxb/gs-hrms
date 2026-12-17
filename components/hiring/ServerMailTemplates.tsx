@@ -176,7 +176,7 @@ export function ServerMailTemplates() {
                     <td>{t.location?.name ?? 'Every location'}</td>
                     <td>{t.usedBy.length ? t.usedBy.map((k) => TRIGGER_LABEL[k]).join(', ') : <span className="faint">Written by hand only</span>}</td>
                     <td className="mono">
-                      {t.updatedAt ? fmtDate(t.updatedAt.slice(0, 10)) : 'Default'}
+                      {t.updatedAt ? fmtDate(t.updatedAt) : 'Default'}
                       {t.updatedBy && <div className="tx-s faint">{t.updatedBy.name}</div>}
                     </td>
                     <td style={{ textAlign: 'right' }}>

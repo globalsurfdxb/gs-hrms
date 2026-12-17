@@ -34,7 +34,18 @@ export function ServerOfferLetter({ offerId, onClose, onChanged, notify }: { off
   const open = !!offerId;
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // Escape closes the workspace, but not from inside a field: there it only leaves the field (a second Escape
+    // closes), so HR does not lose a half-filled panel such as the extension's new date. A control that used the key
+    // itself (an open date picker, a dialog) has already stopped or claimed it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const field = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
+      if (field) {
+        (field as HTMLElement).blur();
+        return;
+      }
+      onClose();
+    };
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);

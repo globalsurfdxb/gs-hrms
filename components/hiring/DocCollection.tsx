@@ -286,7 +286,7 @@ export function DocsPanel({ application, candidate, canAct, notify }: { applicat
           <>
             <div className="dc-meta">
               <span>
-                Requested {fmtDate(req.sentAt.slice(0, 10))} by {req.sentBy} · to {req.email} · send by {fmtDate(req.dueDate)}
+                Requested {fmtDate(req.sentAt)} by {req.sentBy} · to {req.email} · send by {fmtDate(req.dueDate)}
               </span>
               <span className="dc-meta-act">
                 {canAct && req.status !== 'Waived' && req.status !== 'Declined' && (
@@ -343,7 +343,7 @@ export function DocsPanel({ application, candidate, canAct, notify }: { applicat
             {req.status !== 'Declined' && req.status !== 'Waived' && (
               <>
                 <div className="dc-willing">
-                  <b>Willing to proceed:</b> {req.willing === 'yes' ? `Yes, confirmed ${req.willingAt ? fmtDate(req.willingAt.slice(0, 10)) : ''}` : 'Not confirmed yet'}
+                  <b>Willing to proceed:</b> {req.willing === 'yes' ? `Yes, confirmed ${req.willingAt ? fmtDate(req.willingAt) : ''}` : 'Not confirmed yet'}
                 </div>
                 <div className="dc-rows">
                   {req.items.map(row)}
@@ -419,7 +419,7 @@ export function DocsPanel({ application, candidate, canAct, notify }: { applicat
             {req.status === 'Verified' && (
               <div className="note-box" style={{ background: '#effaf3', borderColor: '#bfe8cf' }}>
                 <div>
-                  <b>All documents are verified.</b> {req.verifiedMailAt ? `The candidate was told on ${fmtDate(req.verifiedMailAt.slice(0, 10))}.` : 'Tell the candidate, then create the offer letter.'}
+                  <b>All documents are verified.</b> {req.verifiedMailAt ? `The candidate was told on ${fmtDate(req.verifiedMailAt)}.` : 'Tell the candidate, then create the offer letter.'}
                   {canAct && !req.verifiedMailAt && (
                     <div style={{ marginTop: 8 }}>
                       <Button size="sm" variant="primary" onClick={() => setMail('verified')}>

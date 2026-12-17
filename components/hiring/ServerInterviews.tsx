@@ -19,13 +19,14 @@ import { ROUND_OF } from '@/lib/candidatesApi';
 import { type InterviewSummary, type InterviewWhen, MODE_OF, STATUS_OF, type ServerInterview, interviewsApi } from '@/lib/interviewsApi';
 
 /* The Interviews page from the backend (local development). The same screen as app/hiring/interviews/page.tsx, but the
-   server filters (upcoming = scheduled and not yet over), sorts and pages the list and counts the strip at the top, over
+   server filters (upcoming = scheduled and not yet over; awaiting = still scheduled but over), sorts and pages the list and counts the strip at the top, over
    the interviews the caller may see in the chosen location: every one with full hiring access, otherwise those on
    their own jobs (BR-HIR-022). Reschedule, Mark done and Cancel follow each row's viewer.canEdit. */
 
 const PAGE_SIZE = 50;
 const FILTERS: { when: InterviewWhen; label: string }[] = [
   { when: 'upcoming', label: 'Upcoming' },
+  { when: 'awaiting', label: 'Waiting for an outcome' },
   { when: 'past', label: 'Past & closed' },
   { when: 'all', label: 'All' },
 ];
@@ -136,6 +137,23 @@ function InterviewList({ loc }: { loc: string }) {
           Interviews could not be loaded: {loadError}{' '}
           <button type="button" className="btn sm ghost" onClick={() => setReload((n) => n + 1)}>
             Try again
+          </button>
+        </Banner>
+      )}
+
+      {!!summary?.awaitingOutcome && when !== 'awaiting' && (
+        <Banner tone="warn">
+          {summary.awaitingOutcome === 1 ? '1 interview is over but still scheduled' : `${summary.awaitingOutcome} interviews are over but still scheduled`}. {summary.awaitingOutcome === 1 ? 'Mark it done or cancel it' : 'Mark each one done or cancel it'}: the
+          candidate&apos;s feedback request (when the job asks for one) goes out only once it is marked done.{' '}
+          <button
+            type="button"
+            className="btn sm ghost"
+            onClick={() => {
+              setWhen('awaiting');
+              setPage(1);
+            }}
+          >
+            Show {summary.awaitingOutcome === 1 ? 'it' : 'them'}
           </button>
         </Banner>
       )}
