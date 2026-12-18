@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { CareersFrame } from '@/components/hiring/Careers';
 import { PagedLetter } from '@/components/hiring/PagedLetter';
-import { SignaturePad } from '@/components/hiring/SignaturePad';
+import { SignatureInput, type Signature } from '@/components/hiring/SignatureInput';
 import { ApiError, saveBlob } from '@/lib/api';
 import { ENTITY_NAME } from '@/lib/org';
 import { type OfferLink, publicOfferApi } from '@/lib/publicOfferApi';
@@ -36,7 +36,7 @@ export function ServerOfferRespond({ token }: { token: string }) {
   const [name, setName] = useState('');
   const [agree, setAgree] = useState(false);
   const [reason, setReason] = useState('');
-  const [signature, setSignature] = useState('');
+  const [signature, setSignature] = useState<Signature | null>(null);
   const [error, setError] = useState('');
   const [nameError, setNameError] = useState('');
 
@@ -277,7 +277,9 @@ export function ServerOfferRespond({ token }: { token: string }) {
                       }
                       if (!signature) return setError('Please add your signature.');
                       if (!agree) return setError('Please tick the box to confirm you have read the letter.');
-                      void answer(() => publicOfferApi.accept(token, { name: typed, signature, agree }));
+                      void answer(() =>
+                        publicOfferApi.accept(token, { name: typed, signature: signature.png, signatureMethod: signature.method, agree }),
+                      );
                     }}
                   >
                     <label>
@@ -297,7 +299,7 @@ export function ServerOfferRespond({ token }: { token: string }) {
                     </label>
                     <div>
                       <div className="of-lbl">Your signature</div>
-                      <SignaturePad onChange={setSignature} />
+                      <SignatureInput name={name} onChange={setSignature} />
                     </div>
                     <label className="of-check">
                       <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />

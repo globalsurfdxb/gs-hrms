@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useParams } from 'next/navigation';
 import { CareersFrame } from '@/components/hiring/Careers';
 import { PagedLetter } from '@/components/hiring/PagedLetter';
-import { SignaturePad } from '@/components/hiring/SignaturePad';
+import { SignatureInput, type Signature } from '@/components/hiring/SignatureInput';
 import { appById, candById, jobById, nameProblem, offerByToken, recordOfferEvent, respondToOffer, useHiring } from '@/lib/hiringStore';
 import { companyOfOffer, downloadLetterPdf, withSignature } from '@/lib/hiringLetters';
 import { COMPANIES } from '@/lib/data';
@@ -39,7 +39,7 @@ function LocalOfferRespondPage({ token }: { token: string }) {
   const [name, setName] = useState('');
   const [agree, setAgree] = useState(false);
   const [reason, setReason] = useState('');
-  const [signature, setSignature] = useState('');
+  const [signature, setSignature] = useState<Signature | null>(null);
   // The signed copy offered once, on the screen where they sign. After a reload it is gone: the link no longer opens the letter.
   const [signedCopy, setSignedCopy] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -94,9 +94,9 @@ function LocalOfferRespondPage({ token }: { token: string }) {
     }
   };
   const submit = (decision: 'Accepted' | 'Declined') => {
-    const r = respondToOffer(token, decision, { name, reason, signature });
+    const r = respondToOffer(token, decision, { name, reason, signature: signature?.png, signatureMethod: signature?.method });
     if (!r.ok) return setError(r.error);
-    if (decision === 'Accepted') setSignedCopy(withSignature(html, { signature, signedName: c?.name ?? name.replace(/\s+/g, ' ').trim(), signedAt: new Date().toISOString() }));
+    if (decision === 'Accepted' && signature) setSignedCopy(withSignature(html, { signature: signature.png, signedName: c?.name ?? name.replace(/\s+/g, ' ').trim(), signedAt: new Date().toISOString() }));
   };
   const getSignedCopy = async () => {
     if (!signedCopy) return;
@@ -307,7 +307,7 @@ function LocalOfferRespondPage({ token }: { token: string }) {
                     </label>
                     <div>
                       <div className="of-lbl">Your signature</div>
-                      <SignaturePad onChange={setSignature} />
+                      <SignatureInput name={name} onChange={setSignature} />
                     </div>
                     <label className="of-check">
                       <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />

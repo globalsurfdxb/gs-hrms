@@ -206,6 +206,10 @@ export interface Interview {
   rescheduled?: number;
 }
 
+/** How the candidate made their signature on the offer link: drawn on the pad, their typed name in a script style, or an
+    uploaded picture of their signature. Each becomes a PNG in the browser (components/hiring/SignatureInput.tsx). */
+export type SignatureMethod = 'DRAWN' | 'TYPED' | 'UPLOADED';
+
 export interface Offer {
   id: string;
   code: string;

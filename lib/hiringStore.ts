@@ -21,6 +21,7 @@ import {
   Job,
   JobStatus,
   Offer,
+  SignatureMethod,
   OfferStatus,
   Requisition,
   RequisitionReason,
@@ -785,8 +786,15 @@ export function recordOfferEvent(token: string, kind: 'viewed' | 'downloaded'): 
   }
 }
 
-/** The candidate's answer from the public page. Accepting requires the letter to have been downloaded and a typed name. */
-export function respondToOffer(token: string, decision: 'Accepted' | 'Declined', input: { name?: string; reason?: string; signature?: string }): Result {
+const SIGNED_WITH: Record<SignatureMethod, string> = { DRAWN: 'drawn signature', TYPED: 'typed signature', UPLOADED: 'uploaded signature image' };
+
+/** The candidate's answer from the public page. Accepting requires the letter to have been downloaded and a typed name.
+    How they signed (drawn, typed or uploaded; drawn when not said) goes into the history line, as on the server. */
+export function respondToOffer(
+  token: string,
+  decision: 'Accepted' | 'Declined',
+  input: { name?: string; reason?: string; signature?: string; signatureMethod?: SignatureMethod },
+): Result {
   const o = offerByToken(state, token);
   if (!o) return fail('This link is not valid any more.');
   if (o.status === 'Accepted' || o.status === 'Declined') return fail(`This offer was already ${o.status.toLowerCase()}.`);
@@ -805,7 +813,7 @@ export function respondToOffer(token: string, decision: 'Accepted' | 'Declined',
     ...state,
     offers: state.offers.map((x) =>
       x.id === o.id
-        ? { ...x, signedName: decision === 'Accepted' ? (candById(state, appById(state, o.applicationId)?.candidateId ?? '')?.name ?? (input.name ?? '').replace(/\s+/g, ' ').trim()) : x.signedName, signature: decision === 'Accepted' ? input.signature : x.signature, signedAt: decision === 'Accepted' ? nowIso() : x.signedAt, declineReason: decision === 'Declined' ? (input.reason ?? '').trim() : undefined, respondedVia: 'link', events: addEvent(x, decision === 'Accepted' ? `Accepted and e-signed by ${(input.name ?? '').trim()}` : 'Declined by the candidate') }
+        ? { ...x, signedName: decision === 'Accepted' ? (candById(state, appById(state, o.applicationId)?.candidateId ?? '')?.name ?? (input.name ?? '').replace(/\s+/g, ' ').trim()) : x.signedName, signature: decision === 'Accepted' ? input.signature : x.signature, signedAt: decision === 'Accepted' ? nowIso() : x.signedAt, declineReason: decision === 'Declined' ? (input.reason ?? '').trim() : undefined, respondedVia: 'link', events: addEvent(x, decision === 'Accepted' ? `Accepted and e-signed by ${(input.name ?? '').trim()} (${SIGNED_WITH[input.signatureMethod ?? 'DRAWN']})` : 'Declined by the candidate') }
         : x,
     ),
   });

@@ -1,4 +1,5 @@
 import { ApiError } from '@/lib/api';
+import type { SignatureMethod } from '@/lib/hiringTypes';
 
 /* The candidate's offer link, from the backend (/api/public/offer*). No sign-in: the token from /offer/respond/<token>
    goes in the X-Offer-Token header, never in an API URL (so it stays out of server and proxy logs). Every invalid,
@@ -54,6 +55,8 @@ export const publicOfferApi = {
   get: async (token: string) => (await call(token, 'GET', '')).json() as Promise<OfferLink>,
   /** While OPEN the letter (the first download unlocks the answer); after accepting, the signed copy. */
   pdf: async (token: string) => (await call(token, 'GET', '/letter.pdf')).blob(),
-  accept: async (token: string, body: { name: string; signature: string; agree: boolean }) => (await call(token, 'POST', '/accept', body)).json() as Promise<OfferLink>,
+  /** `signature` is the PNG data URL; `signatureMethod` says how it was made (kept in the offer history and the audit). */
+  accept: async (token: string, body: { name: string; signature: string; signatureMethod: SignatureMethod; agree: boolean }) =>
+    (await call(token, 'POST', '/accept', body)).json() as Promise<OfferLink>,
   decline: async (token: string, reason: string) => (await call(token, 'POST', '/decline', { reason })).json() as Promise<OfferLink>,
 };
