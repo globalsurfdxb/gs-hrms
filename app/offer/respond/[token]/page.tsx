@@ -345,7 +345,7 @@ function LocalOfferRespondPage({ token }: { token: string }) {
           </section>
         </div>
 
-        <aside className="cr3-aside" aria-label="Progress">
+        <aside className="cr3-aside of2-aside" aria-label="Progress">
           <div className="cr3-card">
             <h3>Where you are</h3>
             <ol className="of2-steps">
@@ -386,21 +386,24 @@ function LocalOfferRespondPage({ token }: { token: string }) {
         </aside>
       </div>
 
-      <div className="cr3-bar">
-        <span>
-          <b>{downloaded ? 'Ready to answer' : 'Your offer letter'}</b>
-          <small>{downloaded ? 'Sign to accept, or decline' : 'Download it to unlock your answer'}</small>
-        </span>
-        {downloaded ? (
-          <a href="#answer" className="cr2-btn primary">
-            Answer
-          </a>
-        ) : (
-          <button type="button" className="cr2-btn primary" disabled={saving} onClick={() => void getCopy()}>
-            Download
-          </button>
-        )}
-      </div>
+      {/* Leads to the answer; once a choice is open it would only cover the form (and the signature pad). */}
+      {!mode && (
+        <div className="cr3-bar">
+          <span>
+            <b>{downloaded ? 'Ready to answer' : 'Your offer letter'}</b>
+            <small>{downloaded ? 'Sign to accept, or decline' : 'Download it to unlock your answer'}</small>
+          </span>
+          {downloaded ? (
+            <a href="#answer" className="cr2-btn primary">
+              Answer
+            </a>
+          ) : (
+            <button type="button" className="cr2-btn primary" disabled={saving} onClick={() => void getCopy()}>
+              Download
+            </button>
+          )}
+        </div>
+      )}
     </CareersFrame>
   );
 }
