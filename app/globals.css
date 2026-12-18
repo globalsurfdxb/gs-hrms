@@ -13614,6 +13614,23 @@ html:has(.cr-page) {
   background: #f6f8fc;
   border: 1px solid #e6eaf4;
 }
+/* The privacy notice link in the consent line: blue and underlined, so it reads as a link inside the text. */
+.ap-consent a {
+  color: #28469a;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.ap-consent a:hover {
+  color: #16204a;
+  text-decoration-thickness: 2px;
+}
+.ap-consent a:focus-visible {
+  outline: 2px solid #28469a;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 /* The Cloudflare Turnstile bot check (Q29 F2). */
 .ap-bot {
   margin-top: 14px;
@@ -18154,7 +18171,20 @@ tbody tr:hover td {
 .cp-table th {
   background: var(--bg);
 }
+/* The privacy link: white like the other footer links, so it does not blend into the grey legal line. */
 .cr-foot-legal a {
-  color: inherit;
+  color: #fff;
   text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.55);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.cr-foot-legal a:hover {
+  text-decoration-color: #fff;
+  text-decoration-thickness: 2px;
+}
+.cr-foot-legal a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  border-radius: 2px;
 }
