@@ -13789,6 +13789,11 @@ html:has(.cr-page) {
   .cr-page {
     --cr-pad: 22px;
   }
+  /* One column again: the two-column rule above comes later than the first 960px rule and would otherwise win,
+     leaving the main column 0px wide on a phone. */
+  .cr3-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 640px) {
   .cr-page {
@@ -14001,6 +14006,16 @@ html:has(.cr-page) {
   font-weight: 700;
   color: #111827;
   text-align: right;
+}
+@media (max-width: 960px) {
+  /* One column: the letter and the answer first; progress, dates and help after them (the date cards are at the top). */
+  .of2-aside {
+    order: 0;
+  }
+  /* Room under the footer so the fixed bottom bar does not cover its last line. */
+  .cr-page:has(.cr3-bar) .cr-foot {
+    padding-bottom: 88px;
+  }
 }
 @media (max-width: 640px) {
   .of2-answer,
