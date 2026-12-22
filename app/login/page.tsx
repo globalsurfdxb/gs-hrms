@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { EMPLOYEES, PERSONAS } from '@/lib/data';
 import { Role } from '@/lib/types';
 import { API_ENABLED, ApiError, errorMessage } from '@/lib/api';
-import { safeNext, signIn, useAuth } from '@/lib/auth';
+import { demoAccounts, safeNext, signIn, useAuth } from '@/lib/auth';
 import { ENTITY_NAME } from '@/lib/org';
 
 const DEMO_ROLES: Role[] = ['Super Admin', 'HR', 'Office Admin', 'Talent Acquisition Manager', 'Recruiter', 'Team Lead', 'Employee'];
@@ -112,12 +112,20 @@ export default function LoginPage() {
   const [forgot, setForgot] = useState(false);
   const [sent, setSent] = useState(false);
   const [demo, setDemo] = useState(false);
+  // Connected: the demo accounts are offered only while the server still lists them (it stops once real accounts are
+  // in use, AUTH_DEMO_ACCOUNTS=false). The build with no backend always offers them.
+  const [serverDemo, setServerDemo] = useState(false);
+  const showDemo = !API_ENABLED || serverDemo;
   const [slide, setSlide] = useState(2);
 
   // Already signed in → straight to the app.
   useEffect(() => {
     if (auth.status === 'in') router.replace(safeNext(new URLSearchParams(window.location.search).get('next')));
   }, [auth.status, router]);
+
+  useEffect(() => {
+    if (API_ENABLED) void demoAccounts().then((list) => setServerDemo(list.length > 0));
+  }, []);
 
   useEffect(() => {
     const id = setTimeout(() => setSlide((s) => (s + 1) % SLIDES.length), 5500);
@@ -139,7 +147,7 @@ export default function LoginPage() {
       router.replace(safeNext(new URLSearchParams(window.location.search).get('next')));
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
-      if (status === 401) setError({ field: 'password', msg: 'Email or password is incorrect. Only the demo accounts can sign in for now.' });
+      if (status === 401) setError({ field: 'password', msg: 'Email or password is incorrect. After 5 wrong tries in a row the account is locked for 15 minutes.' });
       else if (status === 403) setError({ field: 'email', msg: 'This account doesn’t have access to GS HRMS. Contact your HR administrator.' });
       else if (status === 404) setNotice('Email and password sign-in is only available in development. Use Microsoft sign-in.');
       else setNotice(errorMessage(e));
@@ -242,7 +250,10 @@ export default function LoginPage() {
               </div>
               {error?.field === 'password' && <div className="sg-err">{error.msg}</div>}
 
-              {forgot && (
+              {forgot && API_ENABLED && (
+                <div className="sg-note">Passwords are set by your HR administrator — ask them for a new one.</div>
+              )}
+              {forgot && !API_ENABLED && (
                 <div className="sg-note">
                   {sent ? (
                     <>
@@ -266,12 +277,14 @@ export default function LoginPage() {
             </form>
 
             <p className="sg-demo-note">
-              {API_ENABLED ? 'Development build — only the demo accounts can sign in.' : 'Demo build — no password is checked until the sign-in service is connected.'}{' '}
-              <button type="button" className="sg-link" onClick={() => setDemo((v) => !v)} aria-expanded={demo}>
-                {demo ? 'Hide demo accounts' : 'Use a demo account'}
-              </button>
+              {API_ENABLED ? 'Sign in with the work email and password you were given.' : 'Demo build — no password is checked until the sign-in service is connected.'}{' '}
+              {showDemo && (
+                <button type="button" className="sg-link" onClick={() => setDemo((v) => !v)} aria-expanded={demo}>
+                  {demo ? 'Hide demo accounts' : 'Use a demo account'}
+                </button>
+              )}
             </p>
-            {demo && (
+            {demo && showDemo && (
               <div className="sg-accts">
                 {DEMO_ROLES.map((r) => {
                   const emp = EMPLOYEES.find((e) => e.id === PERSONAS[r].employeeId);

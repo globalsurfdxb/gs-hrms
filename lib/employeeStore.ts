@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { pushNotice } from '@/lib/notifications';
-import { AUDIT_LOG, EMPLOYEES, ONBOARDING_REQUESTS, REFERENCE_TODAY, employeeById, nextEmployeeCode } from '@/lib/data';
+import { AUDIT_LOG, EMPLOYEES, LOCATIONS, ONBOARDING_REQUESTS, REFERENCE_TODAY, employeeById, nextEmployeeCode } from '@/lib/data';
 import { AuditEntry, BankDetails, Employee, EmployeeDocument, ExpiryState, OnboardingRequest, Role } from '@/lib/types';
 
 /* Editable employee records. The directory data is a module-level array, so an edit changes the record in
@@ -393,18 +393,10 @@ export interface NewEmployeeInput {
   hiredFrom?: { candidateId: string; jobId: string; offerId: string };
 }
 
-/** Create an employee from the onboarding wizard. The person starts as "Onboarding" with an onboarding request
-    waiting for approval, an audit entry is written, and everything is saved so it survives a reload.
-    Returns null when the work email already belongs to someone or the name is empty. */
-export function addEmployee(input: NewEmployeeInput): Employee | null {
-  const email = input.email.trim().toLowerCase();
-  const name = (input.v.name ?? '').trim();
-  if (!name || !email || EMPLOYEES.some((x) => x.email.toLowerCase() === email)) return null;
-
-  const code = nextEmployeeCode();
-  const currency = (input.v.currency || 'AED') as BankDetails['currency'];
-  const e: Employee = {
-    id: code,
+/** A record with every field empty (`addEmployee` and the signed-in person's stand-in below fill it in). */
+function blankEmployee(id: string, code: string, email: string, location: string, currency: BankDetails['currency']): Employee {
+  return {
+    id,
     employeeCode: code,
     name: '',
     avatarInitials: '',
@@ -413,11 +405,11 @@ export function addEmployee(input: NewEmployeeInput): Employee | null {
     company: '',
     department: '',
     designation: '',
-    location: input.v.location ?? '',
+    location,
     seatingLocation: '',
     reportingManagerId: null,
     dateOfJoining: '',
-    employmentStatus: 'Onboarding',
+    employmentStatus: 'Active',
     employmentType: 'Permanent',
     nationality: '',
     dob: '',
@@ -448,6 +440,39 @@ export function addEmployee(input: NewEmployeeInput): Employee | null {
     createdAt: REFERENCE_TODAY,
     updatedAt: REFERENCE_TODAY,
   };
+}
+
+/** The signed-in person when the sample data does not have them — someone whose account was made on the server
+    (onboarding approval, or POST /api/accounts). A blank record named from the session, kept in memory only (never
+    saved), so the screens not yet on the API show an empty record of their own instead of someone else's. Its id is the
+    employee code, unless a sample record already uses that id. */
+export function addSessionEmployee(user: { employeeCode: string; fullName: string; email: string; locationId: string }): Employee {
+  const email = user.email.trim().toLowerCase();
+  const found = EMPLOYEES.find((x) => x.employeeCode === user.employeeCode && x.email.toLowerCase() === email);
+  if (found) return found;
+  const id = EMPLOYEES.some((x) => x.id === user.employeeCode) ? `${user.employeeCode}·me` : user.employeeCode;
+  const currency = (LOCATIONS.find((l) => l.id === user.locationId)?.currency ?? 'AED') as BankDetails['currency'];
+  const e = blankEmployee(id, user.employeeCode, email, user.locationId, currency);
+  const w = user.fullName.trim().split(/\s+/).filter(Boolean);
+  e.name = user.fullName.trim();
+  e.avatarInitials = (w.length === 1 ? w[0].slice(0, 2) : w.map((x) => x[0]).slice(0, 2).join('')).toUpperCase();
+  EMPLOYEES.push(e);
+  notify();
+  return e;
+}
+
+/** Create an employee from the onboarding wizard. The person starts as "Onboarding" with an onboarding request
+    waiting for approval, an audit entry is written, and everything is saved so it survives a reload.
+    Returns null when the work email already belongs to someone or the name is empty. */
+export function addEmployee(input: NewEmployeeInput): Employee | null {
+  const email = input.email.trim().toLowerCase();
+  const name = (input.v.name ?? '').trim();
+  if (!name || !email || EMPLOYEES.some((x) => x.email.toLowerCase() === email)) return null;
+
+  const code = nextEmployeeCode();
+  const currency = (input.v.currency || 'AED') as BankDetails['currency'];
+  const e = blankEmployee(code, code, email, input.v.location ?? '', currency);
+  e.employmentStatus = 'Onboarding';
 
   const blank = toForm(e);
   const form: EmployeeForm = {
