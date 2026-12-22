@@ -1,15 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import { EMPLOYEES, PERSONAS } from '@/lib/data';
 import { Employee, Role } from '@/lib/types';
-import { chosenRole, logAudit } from '@/lib/employeeStore';
+import { addSessionEmployee, chosenRole, logAudit } from '@/lib/employeeStore';
 import { SYSTEM_ROLES, buildCatalog, defaultGrants } from '@/lib/access';
 import { API_ENABLED, api, ApiError, onUnauthorized } from '@/lib/api';
 import { isPublicPath } from '@/lib/publicPaths';
 
 /* The signed-in person comes from the backend session (httpOnly cookie): GET /api/auth/me on load, POST
-   /api/auth/dev/password-login to sign in (development: the seeded demo accounts only), POST /api/auth/logout to sign
-   out. The browser never stores the session itself. Sign-in, sign-out and failed attempts are audited by the server.
-   Microsoft sign-in (/api/auth/login) replaces the password form once the Entra app registration exists.
+   /api/auth/dev/password-login to sign in (people an admin gave a password, and the seeded demo accounts while the
+   server allows them), POST /api/auth/logout to sign out. The browser never stores the session itself. Sign-in,
+   sign-out and failed attempts are audited by the server. Microsoft sign-in (/api/auth/login) replaces the password
+   form once the Entra app registration exists.
 
    A build with no backend (API_ENABLED false, e.g. a hosted preview) keeps the old demo session instead: the signed-in
    work email in localStorage, any password accepted, the person and role taken from the demo data. */
@@ -75,7 +76,11 @@ export function refreshSession(): Promise<void> {
     return Promise.resolve();
   }
   loading ??=api<SessionUser>('GET', '/auth/me')
-    .then((user) => set({ status: 'in', email: user.email, user }))
+    .then((user) => {
+      // Someone the sample data does not have (an account made on the server) gets a blank record of their own.
+      if (!recordOf(user)) addSessionEmployee(user);
+      set({ status: 'in', email: user.email, user });
+    })
     .catch(() => set(OUT))
     .finally(() => {
       loading = null;
@@ -169,12 +174,24 @@ export interface Account {
   role: Role;
 }
 
+/** The signed-in person's record in the screens' data. A demo account (…@hrms.local on the server) is the sample
+    person with the same employee code; anyone else must also have the same email, because a sample person who happens
+    to share the code is someone else — refreshSession gives such a person a blank record of their own
+    (addSessionEmployee). */
+function recordOf(user: SessionUser): Employee | undefined {
+  const email = user.email.toLowerCase();
+  const demo = email.endsWith('@hrms.local');
+  return EMPLOYEES.find(
+    (e) => (e.employeeCode === user.employeeCode || e.id === user.employeeCode) && (demo || e.email.toLowerCase() === email),
+  );
+}
+
 /** The signed-in person as the screens know them: the employee record (screens not yet on the API read the mock
     data, whose ids are employee codes) and the role from the server. A role the screens do not know yet (a custom
     role) is treated as Employee — least access; the server still enforces the real grants. */
 export function accountOf(user: SessionUser | null): Account | null {
   if (!user) return null;
-  const employee = EMPLOYEES.find((e) => e.employeeCode === user.employeeCode || e.id === user.employeeCode);
+  const employee = recordOf(user);
   if (!employee) return null;
   const role = (SYSTEM_ROLES as string[]).includes(user.role) ? (user.role as Role) : 'Employee';
   return { employee, role };
