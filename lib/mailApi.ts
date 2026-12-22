@@ -37,7 +37,9 @@ export type MailTrigger =
   | 'FEEDBACK_REMINDER'
   | 'MANUAL'
   /** Q29 B2c: the careers page confirmation — a rule only; no message in the log has it. */
-  | 'APPLICATION_RECEIVED';
+  | 'APPLICATION_RECEIVED'
+  /** O2 (BR-ONB-024): the joining form email, made from the onboarding case — never a stage rule. */
+  | 'JOINING_FORM';
 
 export const TRIGGER_LABEL: Record<MailTrigger, string> = {
   APPLIED: 'Applied',
@@ -57,6 +59,7 @@ export const TRIGGER_LABEL: Record<MailTrigger, string> = {
   FEEDBACK_REMINDER: 'Interview feedback reminder',
   MANUAL: 'Written by hand',
   APPLICATION_RECEIVED: 'Careers page application received',
+  JOINING_FORM: 'Joining form',
 };
 
 /** Q29 B2c: the careers page confirmation goes to someone who is not a candidate yet, so it cannot wait as a draft —
@@ -107,7 +110,7 @@ export const CATEGORY_LABEL: Record<MailCategory, string> = {
 };
 
 /** The events that can email the candidate (stage emails). */
-export type RuleKey = Exclude<MailTrigger, 'MANUAL'>;
+export type RuleKey = Exclude<MailTrigger, 'MANUAL' | 'JOINING_FORM'>;
 
 /** An email template (Operations → Email templates). Plain text with {{fields}}. */
 export interface MailTemplate {

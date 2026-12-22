@@ -13,6 +13,8 @@ import { CheckIcon, ClockIcon, JoinIcon, SearchIcon, ShieldIcon, XIcon } from '@
 import { STEPS, initialsOf } from '@/components/onboarding/WizardFields';
 import { OnboardingStatusBadge, ServerOnboardingWizard } from '@/components/onboarding/ServerOnboardingWizard';
 import { ReviewDrawer } from '@/components/onboarding/ServerOnboardingReview';
+import { JoiningFormChip, SendJoiningFormDrawer, readyOfferTarget } from '@/components/onboarding/ServerJoiningForm';
+import { useStageMailPrompt } from '@/components/hiring/StageMailPrompt';
 import { useOrg } from '@/context/OrgContext';
 import { ApiError, errorMessage } from '@/lib/api';
 import { can } from '@/lib/access';
@@ -26,8 +28,9 @@ import { type OnboardingRow, type OnboardingStatus, type OnboardingSummary, type
    one already open for it. Starting from an offer needs Offers → View and full hiring access, so the accepted offers
    card shows only to those who may. A case awaiting approval is reviewed in a drawer (Review & approve: approve, or
    send back with a note) by someone with Onboarding → Edit other than its submitter; any case that cannot be changed
-   opens read-only with its history (View). The joiner's own joining form and document files are not served by the
-   backend yet, so they are not offered here. */
+   opens read-only with its history (View). "Send joining form" on an accepted offer starts the onboarding and makes the
+   joiner's form link in one go (sending starts the case; needs Onboarding → Add and Edit, and Identity & bank → View);
+   each open case shows where its joining form stands. */
 
 const FEATURE = 'employee:ops:onboarding';
 const PAGE_SIZE = 50;
@@ -121,6 +124,9 @@ function OnboardingList() {
   const canAdd = can(perms, FEATURE, 'add');
   const canEdit = can(perms, FEATURE, 'edit');
   const canDelete = can(perms, FEATURE, 'delete');
+  // The joining form link shows the joiner's identity and bank answers (all but the numbers): Identity & bank → View.
+  const canLink = canAdd && canEdit && can(perms, 'employee:sensitive:identity-bank', 'view');
+  const [sendFor, setSendFor] = useState<ReadyOffer | null>(null);
   const [status, setStatus] = useState<OnboardingStatus | 'OPEN'>('OPEN');
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
@@ -134,6 +140,10 @@ function OnboardingList() {
   const [newOpen, setNewOpen] = useState(false);
   const [discarding, setDiscarding] = useState<OnboardingRow | null>(null);
   const [reviewing, setReviewing] = useState<OnboardingRow | null>(null);
+  const { prompt: promptMail, dialog: mailDialog } = useStageMailPrompt(
+    (m) => setNote(m.status === 'SKIPPED' ? 'The joining email was skipped. Open the onboarding to make a new link and copy it.' : m.status === 'FAILED' ? 'The joining email could not be sent. Look at it in Waiting to send.' : 'The joining email is on its way to the candidate.'),
+    { lead: 'The onboarding is started and the joining form link is made.' },
+  );
   const today = todayISO();
 
   // Search as you type, once the typing stops.
@@ -269,6 +279,11 @@ function OnboardingList() {
                       Joins {o.joiningDate}
                     </div>
                   </div>
+                  {canLink && (
+                    <Button size="sm" title="Start the onboarding and send the joiner a form for their own details" onClick={() => setSendFor(o)}>
+                      Send joining form
+                    </Button>
+                  )}
                   <Link href={`/onboarding?hire=${o.offerId}`} className="btn sm primary">
                     Start onboarding
                   </Link>
@@ -363,6 +378,7 @@ function OnboardingList() {
                         </span>
                       </div>
                     )}
+                    {open && r.joiningFormStatus && <JoiningFormChip status={r.joiningFormStatus} />}
                     <OnboardingStatusBadge status={r.status} />
                     {r.status === 'PENDING_APPROVAL' &&
                       (canEdit ? (
@@ -427,6 +443,19 @@ function OnboardingList() {
         />
       )}
       {newOpen && <NewOnboarding locations={locations} onClose={() => setNewOpen(false)} onStarted={(id) => router.push(`/onboarding?case=${id}`)} />}
+      {sendFor && (
+        <SendJoiningFormDrawer
+          key={sendFor.offerId}
+          target={readyOfferTarget(sendFor, () => startFor(sendFor.offerId))}
+          onClose={() => setSendFor(null)}
+          onMade={(c, mail) => {
+            setNote(`${c.name}'s onboarding (${c.code}) is started and the joining form link is made.${mail ? ' The joining email is waiting for you to send it.' : ''} Open the onboarding to follow the form or fill in the rest.`);
+            setReload((n) => n + 1);
+            promptMail(mail);
+          }}
+        />
+      )}
+      {mailDialog}
       <ConfirmDialog
         open={!!discarding}
         title="Discard this onboarding?"
