@@ -16,8 +16,10 @@ import { type MailMessage, type StageMail, mailApi } from '@/lib/mailApi';
    The action itself is already saved — there is no "cancel change": skip the email, or move the candidate back.
    Sending needs Candidates → Edit, as the server checks; without it the email waits for the hiring team. */
 
-/** `prompt(mail)` after an action opens the dialog for a draft (anything else is ignored); render `dialog` once. */
-export function useStageMailPrompt(onDecided?: (m: MailMessage) => void) {
+/** `prompt(mail)` after an action opens the dialog for a draft (anything else is ignored); render `dialog` once.
+    `lead` replaces "The change is saved." for an email that did not come from a change, such as the joining form's. */
+export function useStageMailPrompt(onDecided?: (m: MailMessage) => void, opts?: { lead?: string }) {
+  const lead = opts?.lead;
   const [mail, setMail] = useState<StageMail | null>(null);
   const prompt = useCallback((m: StageMail | null | undefined) => {
     if (m?.status === 'DRAFT') setMail(m);
@@ -26,6 +28,7 @@ export function useStageMailPrompt(onDecided?: (m: MailMessage) => void) {
     <StageMailDialog
       key={mail.id}
       mail={mail}
+      lead={lead}
       onClose={() => setMail(null)}
       onDecided={(m) => {
         setMail(null);
@@ -36,7 +39,7 @@ export function useStageMailPrompt(onDecided?: (m: MailMessage) => void) {
   return { prompt, dialog };
 }
 
-function StageMailDialog({ mail, onClose, onDecided }: { mail: StageMail; onClose: () => void; onDecided: (m: MailMessage) => void }) {
+function StageMailDialog({ mail, lead = 'The change is saved.', onClose, onDecided }: { mail: StageMail; lead?: string; onClose: () => void; onDecided: (m: MailMessage) => void }) {
   const perms = usePermissions() ?? [];
   const canSend = can(perms, 'hiring:recruiting:candidates', 'edit');
   const [msg, setMsg] = useState<MailMessage | null>(null);
@@ -99,7 +102,7 @@ function StageMailDialog({ mail, onClose, onDecided }: { mail: StageMail; onClos
       }
     >
       <p className="tx-s" style={{ marginTop: 0 }}>
-        The change is saved. This email is waiting for you: send it as it is, edit it first, or skip it. <b>Later</b> keeps it in{' '}
+        {lead} This email is waiting for you: send it as it is, edit it first, or skip it. <b>Later</b> keeps it in{' '}
         <Link href="/hiring/operations/mail-log" className="lnk">
           Waiting to send
         </Link>{' '}

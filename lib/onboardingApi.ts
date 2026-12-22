@@ -1,4 +1,5 @@
 import { ApiError, api, apiBlob, saveBlob } from '@/lib/api';
+import type { StageMail } from '@/lib/mailApi';
 
 /* The backend onboarding cases (GET/POST/PATCH/DELETE /api/onboarding, Onboarding → View/Add/Edit/Delete, every
    location). A case holds the wizard's answers by step as a draft; saves are lenient and every rule is checked at
@@ -40,6 +41,38 @@ export interface OnboardingRow {
   offer: { id: string; code: string } | null;
   createdBy: Person;
   updatedAt: string;
+  /** The joiner's own form (O2); null = no link made yet. */
+  joiningFormStatus: JoiningFormStatus | null;
+}
+
+/** SENT: link made, not opened · OPENED: the joiner opened it · SUBMITTED: done, HR fills the case · REVOKED: stopped. */
+export type JoiningFormStatus = 'SENT' | 'OPENED' | 'SUBMITTED' | 'REVOKED';
+
+export const JOINING_FORM_STATUS_LABEL: Record<JoiningFormStatus, string> = {
+  SENT: 'Form sent',
+  OPENED: 'Form opened',
+  SUBMITTED: 'Form submitted',
+  REVOKED: 'Form link stopped',
+};
+
+/** The joining form on a case: its state only, never an answer. */
+export interface JoiningFormSummary {
+  status: JoiningFormStatus;
+  /** Complete by (YYYY-MM-DD). */
+  dueDate: string;
+  /** The link works until this day: due date + 7, never after the joining date. */
+  lastDay: string;
+  /** Whether the link opens today. */
+  linkWorks: boolean;
+  sentAt: string;
+  sentBy: Person;
+  openedAt: string | null;
+  /** The joiner last saved. */
+  savedAt: string | null;
+  submittedAt: string | null;
+  /** HR last filled the case from it. */
+  importedAt: string | null;
+  revokedAt: string | null;
 }
 
 export interface OnboardingSummary {
@@ -256,6 +289,10 @@ export interface OnboardingViewer {
   resubmit: boolean;
   decide: boolean;
   approve: boolean;
+  /** May make the joining form link, or a new one: as edit, plus Identity & bank → View; not once submitted. */
+  sendJoiningForm: boolean;
+  /** May fill the case from the submitted form: as edit, plus Identity & bank → Edit. */
+  importJoiningForm: boolean;
 }
 
 export interface OnboardingCase extends OnboardingRow {
@@ -283,6 +320,8 @@ export interface OnboardingCase extends OnboardingRow {
   /** Oldest first. `action`: started, saved, submitted, resubmitted, approved, sent_back, discarded. */
   history: OnboardingEvent[];
   viewer: OnboardingViewer;
+  /** null = no joining form link made yet. */
+  joiningForm: JoiningFormSummary | null;
   createdAt: string;
 }
 
@@ -371,3 +410,34 @@ export const onboardingDocsApi = {
   /** Puts a verified pre-offer file into an empty slot: linked, not copied. */
   usePreOffer: (id: string, slot: string, fileId: string) => api<DocumentSlots>('POST', `/onboarding/${id}/documents/${encodeURIComponent(slot)}/pre-offer`, { fileId }),
 };
+
+/* The joining form (O2): HR makes a private link; the joiner fills in their own details without signing in and HR fills
+   the case from them. Making or stopping a link does not change the case's updatedAt, so it never conflicts with saving
+   the wizard; filling the case does (it is a save). */
+export const joiningFormApi = {
+  /** Makes the link — or a new one, which stops the old and keeps the answers (viewer.sendJoiningForm). `linkUrl` is
+      shown only here. `email: true` (a case from an offer only, else 400 joining_form.email_needs_offer) also makes the
+      joining email as a draft for HR to send, edit or skip; `mail` null = no email could be made, copy the link. The
+      due date is today or later, never after the joining date (400 joining_form.due_date). */
+  makeLink: (id: string, body: { dueDate: string; email?: boolean }) =>
+    api<{ linkUrl: string; onboarding: OnboardingCase; mail: StageMail | null }>('POST', `/onboarding/${id}/joining-form`, body),
+  /** Stops a working link (409 joining_form.not_open when there is none). The answers stay. */
+  revoke: (id: string) => api<OnboardingCase>('POST', `/onboarding/${id}/joining-form/revoke`),
+  /** Fills the case from the submitted form (viewer.importJoiningForm): every answer the joiner gave replaces the
+      case's; employment, salary and documents never change. 409 onboarding.changed / joining_form.not_submitted. */
+  importInto: (id: string, updatedAt: string) => api<OnboardingCase>('POST', `/onboarding/${id}/joining-form/import`, { updatedAt }),
+};
+
+/** The day the joining form is due by default: 3 days before joining (or in 3 days when that has passed or is unknown),
+    never after the joining date. */
+export function defaultJoiningDue(today: string, joiningDate: string | null): string {
+  const shift = (day: string, n: number) => {
+    const d = new Date(`${day}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+  const before = joiningDate ? shift(joiningDate, -3) : '';
+  if (before >= today) return before;
+  const soon = shift(today, 3);
+  return joiningDate && soon > joiningDate ? (joiningDate >= today ? joiningDate : today) : soon;
+}

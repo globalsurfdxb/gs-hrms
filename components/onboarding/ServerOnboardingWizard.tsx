@@ -34,6 +34,7 @@ import {
 } from '@/components/onboarding/WizardFields';
 import { HistoryDrawer, OnboardingHistory, ReviewDrawer } from '@/components/onboarding/ServerOnboardingReview';
 import { ServerDocumentFiles } from '@/components/onboarding/ServerDocumentFiles';
+import { JoiningFormPanel } from '@/components/onboarding/ServerJoiningForm';
 import { useOrg } from '@/context/OrgContext';
 import { ApiError, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -73,8 +74,9 @@ import {
    Salary. The statutory salary figures come from the server's preview. "Create employee" (a DRAFT, Onboarding → Add)
    or "Send for approval again" (SENT_BACK) is checked on the server: the problems it finds come back on their steps.
    A case that cannot be changed (awaiting approval, approved, discarded) opens as a summary with its history; one
-   awaiting approval is reviewed there (ServerOnboardingReview) by someone who may decide.
-   Document files, photos and the visa stage tracker are not stored by the backend yet, so they are not shown. */
+   awaiting approval is reviewed there (ServerOnboardingReview) by someone who may decide. The joiner's own joining
+   form (send, stop, fill the case from it) sits above the steps (ServerJoiningForm).
+   Photos and the visa stage tracker are not stored by the backend yet, so they are not shown. */
 
 export function OnboardingStatusBadge({ status }: { status: OnboardingStatus }) {
   const tone = status === 'APPROVED' ? 'active' : status === 'PENDING_APPROVAL' ? 'pending' : status === 'SENT_BACK' ? 'soon' : status === 'DISCARDED' ? 'inactive' : 'info';
@@ -845,6 +847,7 @@ function Wizard({ initial, onReplace }: { initial: OnboardingCase; onReplace: (c
           </div>
         </div>
       )}
+      {!stale && <JoiningFormPanel c={initial} saveFirst={() => flushRef.current()} updatedAt={() => updatedAt.current} onReplace={onReplace} />}
 
       <Card className="lc-wiz">
         <div className="lc-wiz-top">
