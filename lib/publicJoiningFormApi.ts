@@ -5,7 +5,8 @@ import type { EducationRow, EmergencyContact, ExperienceRow, FamilyRow } from '@
    /onboarding/form/<token> goes in the X-Joining-Token header, never in an API URL (so it stays out of server and proxy
    logs). Every invalid, replaced, stopped or closed link is the same 404 joining_form.invalid. Secrets (passport,
    Emirates ID, Aadhaar, PAN, account number, UAN) never come back, not even masked: `saved` says which hold a value.
-   Saves are lenient; the rules are checked at submit (400 joining_form.incomplete). */
+   Saves are lenient; the rules are checked at submit (400 joining_form.incomplete). The joiner's papers (BR-ONB-025)
+   go straight into the onboarding's document slots: PDF, PNG or JPG up to 10 MB, never downloaded from the link. */
 
 export interface JoinerPersonal {
   firstName?: string;
@@ -62,6 +63,21 @@ export interface JoinerAnswers {
   declared: boolean;
 }
 
+/** One of the onboarding's document slots the joiner may fill. */
+export interface JoinerDocumentSlot {
+  /** e.g. passport-front, aadhaar-back, passport-photo — the key in /documents/:slot. */
+  slot: string;
+  label: string;
+  /** Needed before the form can be sent (only the passport size photo). */
+  required: boolean;
+  /** PNG or JPG only (photos). */
+  imageOnly: boolean;
+  /** UPLOADED: the joiner's own file (replace or remove until submit). RECEIVED: the HR team already has it. */
+  state: 'EMPTY' | 'UPLOADED' | 'RECEIVED';
+  /** Only when UPLOADED. */
+  file: { fileName: string; contentType: string; sizeBytes: number; uploadedAt: string } | null;
+}
+
 export interface JoiningFormPage {
   /** SUBMITTED: no answers — show the thank-you page. */
   status: 'OPEN' | 'SUBMITTED';
@@ -74,6 +90,8 @@ export interface JoiningFormPage {
   answers: JoinerAnswers;
   /** Which secrets hold a saved value. */
   saved: Record<JoinerSecret, boolean>;
+  /** The papers the joiner may attach, in the onboarding list's order; empty once submitted (absent from a backend before BR-ONB-025). */
+  documents?: JoinerDocumentSlot[];
   submittedAt: string | null;
 }
 
@@ -94,16 +112,18 @@ export function joinerProblems(e: unknown): JoinerProblem[] | null {
   return Array.isArray(p) ? (p as JoinerProblem[]) : [];
 }
 
-async function call(token: string, method: 'GET' | 'PUT' | 'POST', path: string, body?: unknown): Promise<Response> {
+async function call(token: string, method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<Response> {
   let res: Response;
+  // A file goes as multipart (the browser sets the boundary); anything else as JSON.
+  const form = body instanceof FormData;
   try {
     res = await fetch(`/api/public/joining-form${path}`, {
       method,
       credentials: 'omit',
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
-      headers: { 'X-Joining-Token': token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { 'X-Joining-Token': token, ...(body === undefined || form ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'network.unreachable', 'We could not reach the server. Check your connection and try again.');
@@ -126,4 +146,14 @@ export const publicJoiningFormApi = {
   submit: async (token: string, body: JoinerSave) => {
     await call(token, 'POST', '/submit', body);
   },
+  /** Into one of the joiner's slots, replacing their own earlier file: PDF, PNG or JPG up to 10 MB (photos PNG or JPG).
+      409 joining_form.document_received when the HR team already has it; rate limit 20 a minute. */
+  uploadDocument: async (token: string, slot: string, file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return ((await call(token, 'POST', `/documents/${encodeURIComponent(slot)}`, body)).json() as Promise<{ documents: JoinerDocumentSlot[] }>);
+  },
+  /** A file the joiner attached; 404 document.not_found when the slot is empty. */
+  removeDocument: async (token: string, slot: string) =>
+    (await call(token, 'DELETE', `/documents/${encodeURIComponent(slot)}`)).json() as Promise<{ documents: JoinerDocumentSlot[] }>,
 };

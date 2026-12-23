@@ -228,7 +228,8 @@ export interface DocumentSlot {
   imageOnly: boolean;
   uploaded: boolean;
   /** null when empty, or when you may not download it. */
-  file: { fileName: string; contentType: string; sizeBytes: number; uploadedAt: string } | null;
+  /** `fromJoiner`: attached by the joiner on their joining form (BR-ONB-025). */
+  file: { fileName: string; contentType: string; sizeBytes: number; uploadedAt: string; fromJoiner?: boolean } | null;
   canDownload: boolean;
   canChange: boolean;
 }

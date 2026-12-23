@@ -16,7 +16,7 @@ import { todayISO } from '@/lib/dates';
 import { docRequestFor, receivedForJoining, useDocRequests } from '@/lib/hiringDocs';
 import { JoiningForm, blankJoiningForm, inviteByToken, markOpened, saveFormDraft, submitForm, useInvites } from '@/lib/onboardingForms';
 import { EMERGENCY_GROUPS } from '@/lib/profilesApi';
-import { JOINER_SECRETS, type JoinerSave, type JoiningFormPage as ServerPage, joinerProblems, publicJoiningFormApi } from '@/lib/publicJoiningFormApi';
+import { JOINER_SECRETS, type JoinerDocumentSlot, type JoinerSave, type JoiningFormPage as ServerPage, joinerProblems, publicJoiningFormApi } from '@/lib/publicJoiningFormApi';
 
 const useMounted = () => useSyncExternalStore(() => () => {}, () => true, () => false);
 const long = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -43,8 +43,10 @@ interface FormSource {
   initial: JoiningForm;
   /** Papers HR verified before the offer, not asked for again. */
   received: Record<string, string[]>;
-  /** File fields, the photo and the Documents section (the backend takes no files on this form yet). */
+  /** File fields, the photo and the Documents section. */
   uploads: boolean;
+  /** On the backend, the papers are stored at once in the onboarding's document slots; the demo records names only. */
+  papers?: ServerPapers;
   /** Previous PF member id and EPS eligibility (on the backend HR fills those in). */
   pfHistory: boolean;
   /** Secrets that already hold a saved value: they are not shown again, and need typing only to change them. */
@@ -56,6 +58,15 @@ interface FormSource {
   submit: (d: JoiningForm) => SubmitOutcome | Promise<SubmitOutcome>;
 }
 type PersistResult = 'saved' | 'unchanged' | { error: string };
+
+/** The joiner's papers on the backend (BR-ONB-025): each one goes into the onboarding's document slot as soon as it is
+    picked. The joiner can replace or remove their own file until they submit; one the HR team has shows as received. */
+interface ServerPapers {
+  slots: JoinerDocumentSlot[];
+  /** null when stored, else the reason it was not. */
+  upload: (slot: string, file: File) => Promise<string | null>;
+  remove: (slot: string) => Promise<string | null>;
+}
 /** `problems`: the server's reasons by field key of this form (`dob`, `emA.mobile`, `edu.0.institution`…). */
 type SubmitOutcome = { ok: true } | { ok: false; error: string; problems?: Record<string, string> };
 
@@ -272,6 +283,7 @@ function toServer(d: JoiningForm, india: boolean) {
 function formKey(field: string): string | null {
   const [section, a, b] = field.split('.');
   if (section === 'declared') return 'declared';
+  if (section === 'documents') return ({ passport: 'passportSides', aadhaar: 'aadhaarSides', 'passport-photo': 'photo' } as Record<string, string>)[a ?? ''] ?? null;
   if (section === 'emergency') return a === '0' || a === '1' ? `${a === '0' ? 'emA' : 'emB'}.${b}` : null;
   const rows: Record<string, string> = { education: 'edu', experience: 'exp', family: 'fam' };
   if (rows[section]) return b ? `${rows[section]}.${a}.${b}` : null;
@@ -287,6 +299,34 @@ function ServerFormBody({ page, token, foot, onGone }: { page: ServerPage; token
   const [opened] = useState(() => Object.fromEntries(Object.entries(toServer(initial, india)).map(([k, v]) => [k, JSON.stringify(v)])));
   const last = useRef<Record<string, string>>(opened);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // A backend without the joiner's papers (before BR-ONB-025) sends no list: the form then takes no files, as before.
+  const takesPapers = Array.isArray(page.documents);
+  const [slots, setSlots] = useState<JoinerDocumentSlot[]>(page.documents ?? []);
+
+  /** One paper at a time per slot; the answer is the joiner's slots as they are now. */
+  const paperCall = async (call: () => Promise<{ documents: JoinerDocumentSlot[] }>): Promise<string | null> => {
+    try {
+      setSlots((await call()).documents);
+      return null;
+    } catch (e) {
+      const gone = goneState(e);
+      if (gone && !(e instanceof ApiError && e.code === 'document.not_found')) {
+        onGone(gone);
+        return null;
+      }
+      if (e instanceof ApiError && e.code === 'joining_form.document_received') {
+        // The HR team filled it meanwhile: show it as received.
+        void publicJoiningFormApi.open(token).then((p) => setSlots(p.documents ?? []), () => undefined);
+      }
+      if (e instanceof ApiError && e.status === 429) return 'Too many files in a short time. Wait a minute, then try again.';
+      return errorMessage(e);
+    }
+  };
+  const papers: ServerPapers = {
+    slots,
+    upload: (slot, file) => paperCall(() => publicJoiningFormApi.uploadDocument(token, slot, file)),
+    remove: (slot) => paperCall(() => publicJoiningFormApi.removeDocument(token, slot)),
+  };
 
   const persist = (d: JoiningForm): Promise<PersistResult> => {
     const run = queue.current.then(async (): Promise<PersistResult> => {
@@ -346,7 +386,8 @@ function ServerFormBody({ page, token, foot, onGone }: { page: ServerPage; token
     locationLabel: page.location.name,
     initial,
     received: {},
-    uploads: false,
+    uploads: takesPapers,
+    papers: takesPapers ? papers : undefined,
     pfHistory: false,
     saved,
     saveDelay: 2000,
@@ -401,13 +442,69 @@ function FileField({ name, label, file, onFile, got, tag }: { name: string; labe
   );
 }
 
+const kb = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+/** One paper on the backend: stored in the onboarding as soon as it is picked (BR-ONB-025); the joiner can replace or
+    remove their own file until they submit, never download it. A paper the HR team already has shows as received. */
+function ServerFileField({ slot, label, tag, papers }: { slot: JoinerDocumentSlot; label: string; tag?: 'Required' | 'Optional'; papers: ServerPapers }) {
+  const [busy, setBusy] = useState<'' | 'upload' | 'remove'>('');
+  const [problem, setProblem] = useState('');
+  if (slot.state === 'RECEIVED')
+    return (
+      <div className="jf-doc got" data-doc={slot.slot}>
+        <span>{label}</span>
+        <small>✓ The HR team already has this document</small>
+      </div>
+    );
+  const types = slot.imageOnly ? 'JPG or PNG' : 'PDF, JPG or PNG';
+  const run = async (what: 'upload' | 'remove', call: () => Promise<string | null>) => {
+    setBusy(what);
+    setProblem((await call()) ?? '');
+    setBusy('');
+  };
+  return (
+    <div className="jf-doc" data-doc={slot.slot}>
+      <label style={{ display: 'grid', gap: 6, cursor: busy ? 'default' : 'pointer' }}>
+        <span>
+          {label}
+          {tag && <i className={`ds-tag ${tag === 'Required' ? 'req' : ''}`}>{tag}</i>}
+        </span>
+        <input
+          type="file"
+          accept={slot.imageOnly ? '.jpg,.jpeg,.png' : '.pdf,.jpg,.jpeg,.png'}
+          disabled={!!busy}
+          aria-label={slot.file ? `${label}: replace the file` : `${label}: choose a file`}
+          onChange={(e) => {
+            const picked = e.target.files?.[0];
+            e.target.value = '';
+            if (!picked) return;
+            if (!(slot.imageOnly ? /\.(jpe?g|png)$/i : /\.(pdf|jpe?g|png)$/i).test(picked.name)) return setProblem(`Use a ${types} file.`);
+            if (picked.size > 10 * 1024 * 1024) return setProblem('The file is larger than 10 MB.');
+            void run('upload', () => papers.upload(slot.slot, picked));
+          }}
+        />
+      </label>
+      {busy && <small style={{ color: 'var(--muted)' }}>{busy === 'upload' ? 'Uploading…' : 'Removing…'}</small>}
+      {!busy && slot.file && (
+        <small>
+          ✓ {slot.file.fileName} · {kb(slot.file.sizeBytes)} ·{' '}
+          <button type="button" className="lnk" onClick={() => void run('remove', () => papers.remove(slot.slot))} aria-label={`Remove ${slot.file.fileName}`}>
+            Remove
+          </button>
+        </small>
+      )}
+      {problem && <small style={{ color: 'var(--danger)' }}>{problem}</small>}
+    </div>
+  );
+}
+
 const blankExp = (): ExperienceRow => ({ company: '', location: '', from: '', to: '', title: '', mode: 'Onsite' });
 
 /** Rows per list the server keeps (education, jobs, family). */
 const MAX_ROWS = 20;
 
 function FormBody({ source, foot }: { source: FormSource; foot: string }) {
-  const { india, received, uploads } = source;
+  const { india, received, uploads, papers } = source;
   const invite = { name: source.name, company: source.company, joiningDate: source.joiningDate, dueDate: source.dueDate };
   const [d, setD] = useState<JoiningForm>(source.initial);
   const [attempted, setAttempted] = useState(false);
@@ -474,6 +571,16 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
   const docs: { name: string; required?: boolean }[] = india
     ? [{ name: 'Passport Size Photo', required: true }, { name: 'Casual Photo' }, { name: 'Passbook / Bank Statement' }, { name: 'Insurance Document' }]
     : [{ name: 'Passport Size Photo', required: true }, { name: 'Casual Photo' }, { name: 'Emirates ID' }, { name: 'Residence Visa' }, { name: 'Medical Insurance E-Card' }];
+  /** The backend's slots that have no place of their own above (BR-ONB-025). */
+  const PLACED = ['passport-front', 'passport-back', 'aadhaar-front', 'aadhaar-back', 'pan-card', 'education-certificate'];
+  const slotOf = (slot: string) => papers?.slots.find((x) => x.slot === slot);
+  /** A paper's upload box: the demo records the file's name (`name`), the backend stores it in the slot (`slot`). */
+  const paper = (name: string, slot: string, label: string, got?: string[], tag?: 'Required' | 'Optional') => {
+    if (!papers) return <FileField name={name} label={label} file={f(`docFile.${name}`)} onFile={(n) => setF(`docFile.${name}`, n)} got={got} tag={tag} />;
+    const s = slotOf(slot);
+    return s ? <ServerFileField slot={s} label={label} tag={tag} papers={papers} /> : null;
+  };
+  const hasPaper = (name: string, slot: string) => (papers ? (slotOf(slot)?.state ?? 'EMPTY') !== 'EMPTY' : !!f(`docFile.${name}`));
   // India names are asked in three parts; they start from the name HR has on record.
   const split = splitName(invite.name);
   const nm = (k: 'firstName' | 'middleName' | 'lastName') => (d.fv[k] !== undefined ? d.fv[k] : split[k]);
@@ -544,7 +651,7 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
     if (!f('pan').trim()) {
       if (!kept('pan')) need('pan', 'Enter your PAN.');
     } else if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(f('pan').trim().toUpperCase())) bad('pan', 'A PAN looks like ABCDE1234F.');
-    if (uploads && !received['Aadhaar Card'] && !!f('docFile.Aadhaar Card') !== !!f('docFile.Aadhaar Card (Back)')) bad('aadhaarSides', 'Attach both sides of the Aadhaar card.');
+    if (uploads && !received['Aadhaar Card'] && hasPaper('Aadhaar Card', 'aadhaar-front') !== hasPaper('Aadhaar Card (Back)', 'aadhaar-back')) bad('aadhaarSides', 'Attach both sides of the Aadhaar card.');
   } else {
     if (!f('passportNumber').trim() && !kept('passportNumber')) need('passportNumber', 'Enter your passport number.');
     if (f('emiratesId').trim() && !/^784-\d{4}-\d{7}-\d$/.test(f('emiratesId').trim())) bad('emiratesId', 'The format is 784-YYYY-NNNNNNN-N.');
@@ -555,7 +662,7 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
     if (!d.passportExpiry) need('passportExpiry', 'Enter the passport expiry date.');
   }
   if (d.passportExpiry && d.passportExpiry < today) bad('passportExpiry', 'This passport has expired.');
-  if (uploads && !received['Passport Copy'] && !!f('docFile.Passport Copy') !== !!f('docFile.Passport Copy (Back)')) bad('passportSides', india ? 'Attach both the front and the back page of the passport.' : 'Attach both the photo page and the last page of the passport.');
+  if (uploads && !received['Passport Copy'] && hasPaper('Passport Copy', 'passport-front') !== hasPaper('Passport Copy (Back)', 'passport-back')) bad('passportSides', india ? 'Attach both the front and the back page of the passport.' : 'Attach both the photo page and the last page of the passport.');
 
   // bank
   if (!f('bankName').trim()) need('bankName', 'Enter your bank name.');
@@ -628,7 +735,7 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
     if (r.dob && r.dob > today) bad(`fam.${i}.dob`, 'The date of birth cannot be in the future.');
   });
 
-  if (uploads && !f('docFile.Passport Size Photo') && !d.docs['Passport Size Photo']) need('photo', 'Attach a passport size photo.');
+  if (uploads && !hasPaper('Passport Size Photo', 'passport-photo') && !d.docs['Passport Size Photo']) need('photo', 'Attach a passport size photo.');
   if (!d.declared) need('declared', 'Please confirm the details are correct.');
   // What the server found at the last submit, on the fields that still hold what was sent.
   if (serverErrs?.at === snapshot) for (const [k, m] of Object.entries(serverErrs.errors)) errors[k] ??= m;
@@ -851,10 +958,8 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
                   </Fg>
                   {uploads && (
                     <>
-                      <FileField name="Passport Copy" label="Passport: front page" file={f('docFile.Passport Copy')} onFile={(n) => setF('docFile.Passport Copy', n)} got={received['Passport Copy']} />
-                      {!received['Passport Copy'] && (
-                        <FileField name="Passport Copy (Back)" label="Passport: back page" file={f('docFile.Passport Copy (Back)')} onFile={(n) => setF('docFile.Passport Copy (Back)', n)} />
-                      )}
+                      {paper('Passport Copy', 'passport-front', 'Passport: front page', received['Passport Copy'])}
+                      {!received['Passport Copy'] && paper('Passport Copy (Back)', 'passport-back', 'Passport: back page')}
                     </>
                   )}
                   {shown('passportSides') && <div className="tx-err">{shown('passportSides')}</div>}
@@ -869,10 +974,8 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
                   </Fg>
                   {uploads && (
                     <>
-                      <FileField name="Aadhaar Card" label="Aadhaar card: front side" file={f('docFile.Aadhaar Card')} onFile={(n) => setF('docFile.Aadhaar Card', n)} got={received['Aadhaar Card']} />
-                      {!received['Aadhaar Card'] && (
-                        <FileField name="Aadhaar Card (Back)" label="Aadhaar card: back side" file={f('docFile.Aadhaar Card (Back)')} onFile={(n) => setF('docFile.Aadhaar Card (Back)', n)} />
-                      )}
+                      {paper('Aadhaar Card', 'aadhaar-front', 'Aadhaar card: front side', received['Aadhaar Card'])}
+                      {!received['Aadhaar Card'] && paper('Aadhaar Card (Back)', 'aadhaar-back', 'Aadhaar card: back side')}
                     </>
                   )}
                   {shown('aadhaarSides') && <div className="tx-err">{shown('aadhaarSides')}</div>}
@@ -885,7 +988,7 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
                   <Fg label="PAN number" required error={shown('pan')} hint={secretHint('pan', 'For example ABCDE1234F.')}>
                     <input value={f('pan')} onChange={(e) => setF('pan', e.target.value.toUpperCase())} placeholder={secretPlaceholder('pan')} autoComplete="off" />
                   </Fg>
-                  {uploads && <FileField name="PAN Card" label="PAN card" file={f('docFile.PAN Card')} onFile={(n) => setF('docFile.PAN Card', n)} got={received['PAN Card']} />}
+                  {uploads && paper('PAN Card', 'pan-card', 'PAN card', received['PAN Card'])}
                 </div>
               </div>
             </>
@@ -902,17 +1005,11 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
               </Fg>
               {uploads && (
                 <>
-                  <div className="fg">
-                    <FileField name="Passport Copy" label="Passport: photo page" file={f('docFile.Passport Copy')} onFile={(n) => setF('docFile.Passport Copy', n)} got={received['Passport Copy']} />
-                  </div>
-                  {!received['Passport Copy'] && (
-                    <div className="fg">
-                      <FileField name="Passport Copy (Back)" label="Passport: last page" file={f('docFile.Passport Copy (Back)')} onFile={(n) => setF('docFile.Passport Copy (Back)', n)} />
-                    </div>
-                  )}
+                  <div className="fg">{paper('Passport Copy', 'passport-front', 'Passport: photo page', received['Passport Copy'])}</div>
+                  {!received['Passport Copy'] && <div className="fg">{paper('Passport Copy (Back)', 'passport-back', 'Passport: last page')}</div>}
                 </>
               )}
-              {shown('passportSides') && <div className="tx-err">{shown('passportSides')}</div>}
+              {shown('passportSides') && <div className="tx-err" style={{ gridColumn: '1 / -1' }}>{shown('passportSides')}</div>}
             </div>
           )}
         </section>
@@ -1058,7 +1155,7 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
                 <Fg label="End year" error={shown(`edu.${i}.endYear`)}>
                   <input value={r.endYear} inputMode="numeric" maxLength={4} onChange={(e) => setD({ ...d, edu: setRow<EducationRow>(d.edu, i, { endYear: e.target.value }) })} />
                 </Fg>
-                {uploads && !received[eduDoc] && (
+                {uploads && !papers && !received[eduDoc] && (
                   <div className="fg">
                     <FileField name={`Education certificate ${i + 1}`} label="Certificate" file={r.document ?? ''} onFile={(n) => setD({ ...d, edu: setRow<EducationRow>(d.edu, i, { document: n }) })} />
                   </div>
@@ -1066,6 +1163,7 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
               </div>
             </div>
           ))}
+          {papers && <div className="jf-docs" style={{ marginBottom: 12 }}>{paper(eduDoc, 'education-certificate', india ? 'Highest educational certificate' : 'Educational certificate (attested)')}</div>}
           {d.edu.length < MAX_ROWS && (
             <button type="button" className="btn ghost" onClick={() => setD({ ...d, edu: [...d.edu, blankEdu()] })}>
               + Add another qualification
@@ -1109,7 +1207,7 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
                 <Fg label="City / country">
                   <input value={r.location} onChange={(e) => setD({ ...d, exp: setRow<ExperienceRow>(d.exp, i, { location: e.target.value }) })} />
                 </Fg>
-                {uploads && !received[expDoc] && (
+                {uploads && !papers && !received[expDoc] && (
                   <div className="fg">
                     <FileField name={`Experience letter ${i + 1}`} label="Experience / relieving letter" file={r.document ?? ''} onFile={(n) => setD({ ...d, exp: setRow<ExperienceRow>(d.exp, i, { document: n }) })} />
                   </div>
@@ -1166,22 +1264,33 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
           <section className="cr-card jf-sec" id="jf-documents">
             <h2>Documents</h2>
             <p className="cr-sub" style={{ marginTop: 0 }}>
-              Your passport, Aadhaar, PAN, certificates and experience letters are attached in the sections above, so they are not asked for again here. Attach clear copies (PDF or image) and bring the originals on your first day.
+              {papers
+                ? `Your passport${india ? ', Aadhaar, PAN' : ''} and educational certificate are attached in the sections above, so they are not asked for again here. Each file is saved as soon as you choose it (PDF, JPG or PNG, up to 10 MB). Attach clear copies and bring the originals on your first day.`
+                : 'Your passport, Aadhaar, PAN, certificates and experience letters are attached in the sections above, so they are not asked for again here. Attach clear copies (PDF or image) and bring the originals on your first day.'}
             </p>
             {shown('photo') && <div className="tx-err">{shown('photo')}</div>}
             <div className="jf-docs">
-              {docs.map((x) => {
-                const got = received[x.name];
-                return got ? (
-                  <div key={x.name} className="jf-doc got">
-                    <span>{x.name}</span>
-                    <small>✓ Received and verified: {got.join(', ')}</small>
-                  </div>
-                ) : (
-                  <FileField key={x.name} name={x.name} label={x.name} tag={x.required ? 'Required' : 'Optional'} file={f(`docFile.${x.name}`)} onFile={(n) => setF(`docFile.${x.name}`, n)} />
-                );
-              })}
+              {papers?.slots
+                .filter((s) => !PLACED.includes(s.slot))
+                .map((s) => <ServerFileField key={s.slot} slot={s} label={s.label} tag={s.required ? 'Required' : 'Optional'} papers={papers} />)}
+              {!papers &&
+                docs.map((x) => {
+                  const got = received[x.name];
+                  return got ? (
+                    <div key={x.name} className="jf-doc got">
+                      <span>{x.name}</span>
+                      <small>✓ Received and verified: {got.join(', ')}</small>
+                    </div>
+                  ) : (
+                    <FileField key={x.name} name={x.name} label={x.name} tag={x.required ? 'Required' : 'Optional'} file={f(`docFile.${x.name}`)} onFile={(n) => setF(`docFile.${x.name}`, n)} />
+                  );
+                })}
             </div>
+            {papers && (
+              <p className="cr-sub" style={{ marginTop: 14 }}>
+                The HR team will ask you for experience or relieving letters if they need them.
+              </p>
+            )}
           </section>
         )}
 

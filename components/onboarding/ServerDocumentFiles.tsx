@@ -194,6 +194,7 @@ export function ServerDocumentFiles({ caseId, initial }: { caseId: string; initi
                   s.uploaded && <div className="dc-hr-none">Attached. {s.needs === 'salary' ? 'Salary → View' : 'Identity & bank → View'} is needed to see it.</div>
                 )}
                 {reused && <div className="dc-hr-by">From the pre-offer documents (verified before the offer). Removing it only unlinks it.</div>}
+                {s.file?.fromJoiner && <div className="dc-hr-by">Attached by the joiner on their joining form.</div>}
               </div>
               {s.canChange && (
                 <div className="dc-hr-act">
