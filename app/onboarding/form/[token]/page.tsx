@@ -1287,7 +1287,8 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
                 })}
             </div>
             {papers && (
-              <p className="cr-sub" style={{ marginTop: 14 }}>
+              // Not .cr-sub: `.jf-sec .cr-sub` pulls its margin up with !important, onto the boxes above.
+              <p style={{ margin: '14px 0 0', fontSize: 13.5, color: 'var(--muted)' }}>
                 The HR team will ask you for experience or relieving letters if they need them.
               </p>
             )}
