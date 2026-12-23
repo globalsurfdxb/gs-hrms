@@ -637,7 +637,8 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
   const has = (...keys: string[]) => Object.keys(errors).some((k) => keys.some((p) => k === p || k.startsWith(`${p}.`)));
   const steps: { id: string; label: string; done: boolean; optional?: boolean }[] = [
     { id: 'about', label: 'About you', done: !has('firstName', 'middleName', 'lastName', 'dob', 'gender', 'nationality', 'nationalityOther', 'personalMobile', 'personalEmail', 'currentAddress') },
-    { id: 'identity', label: 'Identity', optional: !india, done: !has('aadhaarName', 'panName', 'aadhaar', 'pan', 'aadhaarSides', 'passportSides', 'passportNumber', 'passportExpiry', 'emiratesId') && (india || hasPassport) },
+    // Required in both locations: India needs Aadhaar and PAN, the UAE a passport (number and expiry date).
+    { id: 'identity', label: 'Identity', done: !has('aadhaarName', 'panName', 'aadhaar', 'pan', 'aadhaarSides', 'passportSides', 'passportNumber', 'passportExpiry', 'emiratesId') && (india || hasPassport) },
     { id: 'bank', label: 'Bank details', done: !has('bankName', 'accountName', 'accountNumber', 'accountConfirm', 'branchName', 'branchCode', 'pfEnrolled', 'uan', 'uanMobile') },
     { id: 'emergency', label: 'Emergency contacts', done: !has('emA', 'emB') },
     { id: 'education', label: 'Education', optional: true, done: d.edu.some((r) => r.qualification.trim() || r.institution.trim()) && !has('edu') },
@@ -893,7 +894,7 @@ function FormBody({ source, foot }: { source: FormSource; foot: string }) {
               <Fg label="Passport number" required={!india} error={shown('passportNumber')} hint={secretHint('passportNumber')}>
                 <input value={f('passportNumber')} onChange={(e) => setF('passportNumber', e.target.value.toUpperCase())} placeholder={secretPlaceholder('passportNumber')} autoComplete="off" />
               </Fg>
-              <Fg label="Passport expiry date" error={shown('passportExpiry')}>
+              <Fg label="Passport expiry date" required error={shown('passportExpiry')}>
                 <DateField value={d.passportExpiry} onChange={(e) => setD({ ...d, passportExpiry: e.target.value })} />
               </Fg>
               <Fg label="Emirates ID number (if you have one)" error={shown('emiratesId')} hint={secretHint('emiratesId', 'Format 784-YYYY-NNNNNNN-N.')}>
